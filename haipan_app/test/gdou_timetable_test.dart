@@ -15,6 +15,7 @@ import 'package:jw_app/providers/data_providers.dart';
 import 'package:jw_app/providers/session_provider.dart';
 import 'package:jw_app/providers/settings_provider.dart';
 import 'package:jw_app/theme/app_theme.dart';
+import 'package:jw_app/ui/profile/section_times_page.dart';
 import 'package:jw_app/ui/timetable/timetable_page.dart';
 import 'package:jw_app/util/custom_course_store.dart';
 import 'package:jw_app/util/section_times.dart';
@@ -867,5 +868,105 @@ void main() {
     expect(timetable.courses, hasLength(1));
     expect(timetable.courses.single.kcmc, '旧学期课程');
     expect(timetable.courses.single.effectiveTime!.label, '10:20-11:50');
+  });
+
+  test('再次编辑能保存，恢复默认后清除手动覆写并重新加载为基础表', () async {
+    List<SectionTime> editSection3(int startMinutes) => [
+      for (final t in kDefaultSectionTimes)
+        t.section == 3 ? SectionTime(3, startMinutes, 11 * 60) : t,
+    ];
+
+    SharedPreferences.setMockInitialValues({});
+    final first = ProviderContainer();
+    addTearDown(first.dispose);
+    await first.read(settingsProvider.notifier).load();
+
+    await first
+        .read(settingsProvider.notifier)
+        .setSectionTimes(editSection3(10 * 60 + 20));
+    var prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('settings_section_times_manual'), '3=10:20-11:00');
+    expect(prefs.getString('settings_section_times'), contains('3=10:20-11:00'));
+
+    await first
+        .read(settingsProvider.notifier)
+        .setSectionTimes(editSection3(10 * 60 + 25));
+    prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('settings_section_times_manual'), '3=10:25-11:00');
+
+    final second = ProviderContainer();
+    addTearDown(second.dispose);
+    await second.read(settingsProvider.notifier).load();
+    expect(
+      second
+          .read(settingsProvider)
+          .sectionTimes
+          .firstWhere((t) => t.section == 3)
+          .startLabel,
+      '10:25',
+    );
+    expect(second.read(settingsProvider).manualSectionTimes.keys, [3]);
+
+    await second
+        .read(settingsProvider.notifier)
+        .setSectionTimes(kDefaultSectionTimes);
+    expect(second.read(settingsProvider).manualSectionTimes, isEmpty);
+    prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('settings_section_times_manual'), '');
+    expect(
+      prefs.getString('settings_section_times'),
+      SectionTimes.encode(kDefaultSectionTimes),
+    );
+
+    final third = ProviderContainer();
+    addTearDown(third.dispose);
+    await third.read(settingsProvider.notifier).load();
+    expect(
+      third
+          .read(settingsProvider)
+          .sectionTimes
+          .firstWhere((t) => t.section == 3)
+          .startLabel,
+      '10:15',
+    );
+    expect(third.read(settingsProvider).manualSectionTimes, isEmpty);
+  });
+
+  testWidgets('原编辑页没有新增常驻控件，恢复按钮清空手动覆写', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'settings_section_times_manual': '3=10:20-11:00',
+    });
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await container.read(settingsProvider.notifier).load();
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const SectionTimesPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('课程时间修改'), findsOneWidget);
+    expect(find.text('节次时间'), findsOneWidget);
+    expect(find.text('10:20'), findsOneWidget);
+    expect(find.text('恢复默认作息'), findsOneWidget);
+    expect(find.byType(Switch), findsNothing);
+    expect(find.byType(Checkbox), findsNothing);
+    expect(find.byType(Slider), findsNothing);
+
+    await tester.tap(find.text('恢复默认作息'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('恢复'));
+    await tester.pumpAndSettle();
+
+    expect(container.read(settingsProvider).manualSectionTimes, isEmpty);
+    expect(find.text('10:15'), findsWidgets);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('settings_section_times_manual'), '');
   });
 }
