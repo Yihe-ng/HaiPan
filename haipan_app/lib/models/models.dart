@@ -259,9 +259,6 @@ class CourseEntry {
     if (colorIndex >= 0) 'colorIndex': colorIndex,
     if (campus != null) 'campus': campus!.name,
     if (building.isNotEmpty) 'building': building,
-    if (specialStartMinutes != null)
-      'specialStartMinutes': specialStartMinutes,
-    if (specialEndMinutes != null) 'specialEndMinutes': specialEndMinutes,
   };
 
   factory CourseEntry.fromJson(Map<String, dynamic> json) => CourseEntry(

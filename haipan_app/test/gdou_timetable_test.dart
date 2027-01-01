@@ -31,9 +31,10 @@ void _mockPathProvider() {
 }
 
 class _FixtureJwClient extends JwClient {
-  _FixtureJwClient({required this.kbList});
+  _FixtureJwClient({required this.kbList, this.offline = false});
 
   final List<Map<String, dynamic>> kbList;
+  final bool offline;
   final List<String> requests = [];
 
   @override
@@ -45,6 +46,13 @@ class _FixtureJwClient extends JwClient {
     bool sessionExpiryOn910 = true,
   }) async {
     requests.add(path);
+    if (offline) {
+      throw DioException(
+        requestOptions: RequestOptions(path: path),
+        type: DioExceptionType.connectionError,
+        message: 'offline fixture',
+      );
+    }
     final options = RequestOptions(path: path);
     if (path == JwPaths.timetable) {
       return Response(
@@ -175,5 +183,35 @@ void main() {
     expect(find.text('合成课程'), findsOneWidget);
     expect(find.text('星期二 第3-4节，10:10-11:40'), findsOneWidget);
     expect(find.text('1-16周'), findsOneWidget);
+  });
+
+  test('断网重开课表仍从缓存得到同一有效时间并保留排课字段', () async {
+    SharedPreferences.setMockInitialValues({});
+    final online = _FixtureJwClient(kbList: [_yangjiangCourse()]);
+    await online.ready;
+    final first = ProviderContainer(overrides: _overridesFor(online));
+    try {
+      final initial = await first.read(timetableProvider.future);
+      expect(initial.courses.single.effectiveTime!.label, '10:10-11:40');
+    } finally {
+      first.dispose();
+    }
+
+    final offline = _FixtureJwClient(kbList: const [], offline: true);
+    await offline.ready;
+    final second = ProviderContainer(overrides: _overridesFor(offline));
+    addTearDown(second.dispose);
+
+    final reopened = await second.read(timetableProvider.future);
+    expect(reopened.courses, hasLength(1));
+    final course = reopened.courses.single;
+    expect(course.weekday, 2);
+    expect(course.startSection, 3);
+    expect(course.endSection, 4);
+    expect(course.zcd, '1-16周');
+    expect(course.effectiveTime, isNotNull);
+    expect(course.effectiveTime!.startLabel, '10:10');
+    expect(course.effectiveTime!.endLabel, '11:40');
+    expect(offline.requests, isEmpty);
   });
 }
