@@ -959,6 +959,8 @@ void main() {
     expect(find.byType(Checkbox), findsNothing);
     expect(find.byType(Slider), findsNothing);
 
+    await tester.ensureVisible(find.text('恢复默认作息'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('恢复默认作息'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('恢复'));
