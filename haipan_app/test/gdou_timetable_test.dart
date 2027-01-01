@@ -506,4 +506,128 @@ void main() {
       );
     }
   });
+
+  test('同一地点换校区不串用规则', () async {
+    SharedPreferences.setMockInitialValues({});
+    final cases = <({String name, String xqmc, String cdmc, String jcs, String expected})>[
+      (
+        name: '海滨实验楼',
+        xqmc: '海滨校区',
+        cdmc: '实验楼301',
+        jcs: '3-4',
+        expected: '10:05-11:35',
+      ),
+      (
+        name: '湖光同名实验楼',
+        xqmc: '湖光校区',
+        cdmc: '实验楼301',
+        jcs: '3-4',
+        expected: '10:15-11:50',
+      ),
+      (
+        name: '湖光广学楼',
+        xqmc: '湖光校区',
+        cdmc: '广学楼A101',
+        jcs: '7-8',
+        expected: '16:25-17:50',
+      ),
+      (
+        name: '海滨同名广学楼',
+        xqmc: '海滨校区',
+        cdmc: '广学楼A101',
+        jcs: '7-8',
+        expected: '16:30-18:05',
+      ),
+      (
+        name: '海滨实简写',
+        xqmc: '海滨校区',
+        cdmc: '实506-1计算机（2）室',
+        jcs: '3-4',
+        expected: '10:05-11:35',
+      ),
+      (
+        name: '湖光实简写',
+        xqmc: '湖光校区',
+        cdmc: '实506-1计算机（2）室',
+        jcs: '3-4',
+        expected: '10:15-11:50',
+      ),
+    ];
+    final client = _FixtureJwClient(
+      kbList: [
+        for (final c in cases)
+          _yangjiangCourse(
+            kcmc: c.name,
+            xqmc: c.xqmc,
+            xqh1: '',
+            xqhId: '',
+            lh: '',
+            cdmc: c.cdmc,
+            jcs: c.jcs,
+          ),
+      ],
+    );
+    await client.ready;
+    final container = _containerWith(client);
+
+    final timetable = await container.read(timetableProvider.future);
+    final byName = {for (final c in timetable.courses) c.kcmc: c};
+    expect(byName.keys, hasLength(cases.length));
+    for (final c in cases) {
+      expect(
+        byName[c.name]!.effectiveTime!.label,
+        c.expected,
+        reason: c.name,
+      );
+    }
+  });
+
+  test('湖光与海滨场地特例在断网重开后保持相同时间', () async {
+    SharedPreferences.setMockInitialValues({});
+    final online = _FixtureJwClient(
+      kbList: [
+        _yangjiangCourse(
+          kcmc: '湖光广学楼',
+          xqmc: '湖光校区',
+          xqh1: '',
+          xqhId: '',
+          lh: '',
+          cdmc: '广学楼A101',
+          jcs: '3-4',
+        ),
+        _yangjiangCourse(
+          kcmc: '海滨实验楼',
+          xqmc: '海滨校区',
+          xqh1: '',
+          xqhId: '',
+          lh: '',
+          cdmc: '实验楼301',
+          jcs: '7-8',
+        ),
+      ],
+    );
+    await online.ready;
+    late final Map<String, String> firstTimes;
+    final first = ProviderContainer(overrides: _overridesFor(online));
+    try {
+      final initial = await first.read(timetableProvider.future);
+      firstTimes = {
+        for (final c in initial.courses) c.kcmc: c.effectiveTime!.label,
+      };
+    } finally {
+      first.dispose();
+    }
+    expect(firstTimes, {'湖光广学楼': '10:05-11:35', '海滨实验楼': '16:25-17:50'});
+
+    final offline = _FixtureJwClient(kbList: const [], offline: true);
+    await offline.ready;
+    final second = ProviderContainer(overrides: _overridesFor(offline));
+    addTearDown(second.dispose);
+    final reopened = await second.read(timetableProvider.future);
+    final reopenedTimes = {
+      for (final c in reopened.courses) c.kcmc: c.effectiveTime!.label,
+    };
+    expect(reopenedTimes, firstTimes);
+    expect(offline.requests, isEmpty);
+  });
 }
