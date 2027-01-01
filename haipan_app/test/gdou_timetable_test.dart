@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -14,6 +15,7 @@ import 'package:jw_app/providers/data_providers.dart';
 import 'package:jw_app/providers/session_provider.dart';
 import 'package:jw_app/theme/app_theme.dart';
 import 'package:jw_app/ui/timetable/timetable_page.dart';
+import 'package:jw_app/util/term_utils.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 教务公开返回里明确的阳江校区编号（见拾光 gdou.js 固定版本）。
@@ -36,6 +38,7 @@ class _FixtureJwClient extends JwClient {
   final List<Map<String, dynamic>> kbList;
   final bool offline;
   final List<String> requests = [];
+  Completer<void>? gate;
 
   @override
   Future<Response> postData(
@@ -53,6 +56,7 @@ class _FixtureJwClient extends JwClient {
         message: 'offline fixture',
       );
     }
+    if (gate != null) await gate!.future;
     final options = RequestOptions(path: path);
     if (path == JwPaths.timetable) {
       return Response(
@@ -260,5 +264,62 @@ void main() {
     expect(byName['空地点课程']!.effectiveTime!.label, '10:15-11:50');
     expect(byName['一二节课程']!.effectiveTime!.label, '08:10-09:45');
     expect(byName['七八节课程']!.effectiveTime!.label, '16:30-18:05');
+  });
+
+  test('旧缓存可立即打开，并在后台刷新后补齐阳江有效时间', () async {
+    final term = TermUtils.currentTerm();
+    final cacheKey = TimetableNotifier.keyOf(term);
+    final legacyJson = jsonEncode({
+      'courses': [
+        {
+          'kcmc': '合成课程',
+          'teacher': '合成教师',
+          'room': 'A302',
+          'weekday': 2,
+          'startSection': 3,
+          'endSection': 4,
+          'zcd': '1-16周',
+          'weeks': [for (var w = 1; w <= 16; w++) w],
+        },
+      ],
+      'sjk': <dynamic>[],
+      'student': <String, dynamic>{},
+    });
+    SharedPreferences.setMockInitialValues({
+      cacheKey: legacyJson,
+      'cache_ts_$cacheKey': DateTime.now().millisecondsSinceEpoch,
+      'cache_timetable_schema': '2',
+    });
+    final gate = Completer<void>();
+    final client = _FixtureJwClient(kbList: [_yangjiangCourse()]);
+    client.gate = gate;
+    await client.ready;
+    addTearDown(() {
+      if (!gate.isCompleted) gate.complete();
+    });
+    final container = _containerWith(client);
+
+    final opened = await container.read(timetableProvider.future);
+    expect(opened.courses, hasLength(1));
+    expect(opened.courses.single.kcmc, '合成课程');
+    expect(opened.courses.single.effectiveTime?.label, '10:15-11:50');
+    expect(
+      client.requests.where((p) => p == JwPaths.timetable),
+      hasLength(1),
+    );
+
+    gate.complete();
+    var latest = container.read(timetableProvider).valueOrNull ?? opened;
+    final deadline = DateTime.now().add(const Duration(seconds: 5));
+    while (latest.courses.single.effectiveTime?.label != '10:10-11:40' &&
+        DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      latest = container.read(timetableProvider).valueOrNull ?? latest;
+    }
+
+    expect(latest.courses.single.effectiveTime?.label, '10:10-11:40');
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('cache_timetable_schema'), '3');
+    expect(prefs.getString(cacheKey), contains('specialStartMinutes'));
   });
 }
