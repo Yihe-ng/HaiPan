@@ -21,6 +21,11 @@ env:
   EXPECTED_DART: "3.13.2"
   EXPECTED_NDK: "28.2.13676358"
   EVIDENCE_DIR: ci-evidence
+  # 聚焦红绿循环时只跑指定测试文件并跳过 APK；最终候选必须恢复全量。
+  TEST_TARGET: ""
+  BUILD_APK: "true"
+  # 基线已知 28 个文件未格式化；聚焦循环可仅记录不阻断，最终候选恢复 true。
+  ENFORCE_FORMAT: "true"
 
 jobs:
   verify:
@@ -118,6 +123,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p "$EVIDENCE_DIR"
+          if [ "${BUILD_APK:-true}" != "true" ]; then
+            echo "SKIPPED: BUILD_APK=${BUILD_APK:-}" | tee "$EVIDENCE_DIR/android-sdk-before.txt"
+            exit 0
+          fi
           export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then
@@ -183,6 +193,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
+          mkdir -p "$EVIDENCE_DIR"
           pub_code="$(cat "$EVIDENCE_DIR/pub-get.exit" 2>/dev/null || echo missing)"
           if [ "$pub_code" != "0" ]; then
             echo "NOT_RUN: flutter pub get exited $pub_code" > "$EVIDENCE_DIR/test.log"
@@ -190,7 +201,11 @@ jobs:
             exit 0
           fi
           set +e
-          (cd haipan_app && flutter test) 2>&1 | tee "$EVIDENCE_DIR/test.log"
+          if [ -n "${TEST_TARGET:-}" ]; then
+            (cd haipan_app && flutter test "$TEST_TARGET") 2>&1 | tee "$EVIDENCE_DIR/test.log"
+          else
+            (cd haipan_app && flutter test) 2>&1 | tee "$EVIDENCE_DIR/test.log"
+          fi
           code=${PIPESTATUS[0]}
           set -e
           echo "$code" > "$EVIDENCE_DIR/test.exit"
@@ -201,6 +216,12 @@ jobs:
         timeout-minutes: 50
         run: |
           set -o pipefail
+          mkdir -p "$EVIDENCE_DIR"
+          if [ "${BUILD_APK:-true}" != "true" ]; then
+            echo "SKIPPED: BUILD_APK=${BUILD_APK:-}" | tee "$EVIDENCE_DIR/build-apk.log"
+            echo "SKIPPED" > "$EVIDENCE_DIR/build-apk.exit"
+            exit 0
+          fi
           pub_code="$(cat "$EVIDENCE_DIR/pub-get.exit" 2>/dev/null || echo missing)"
           if [ "$pub_code" != "0" ]; then
             echo "NOT_RUN: flutter pub get exited $pub_code" > "$EVIDENCE_DIR/build-apk.log"
@@ -220,6 +241,11 @@ jobs:
         run: |
           set +e
           mkdir -p "$EVIDENCE_DIR"
+          if [ "${BUILD_APK:-true}" != "true" ]; then
+            echo "SKIPPED: BUILD_APK=${BUILD_APK:-}" | tee "$EVIDENCE_DIR/apk-metadata.log"
+            echo "SKIPPED" > "$EVIDENCE_DIR/apk-metadata.exit"
+            exit 0
+          fi
           export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           APK="haipan_app/build/app/outputs/flutter-apk/app-debug.apk"
           if [ ! -f "$APK" ]; then
@@ -287,6 +313,10 @@ jobs:
           mkdir -p "$EVIDENCE_DIR"
           summary="$EVIDENCE_DIR/summary.md"
           status_of() { cat "$EVIDENCE_DIR/$1.exit" 2>/dev/null || echo "missing"; }
+          test_label="flutter test"
+          if [ -n "${TEST_TARGET:-}" ]; then
+            test_label="flutter test $TEST_TARGET"
+          fi
           {
             echo "# GDOU 云端验证摘要"
             echo
@@ -295,13 +325,14 @@ jobs:
             echo "- 上游基准 SHA：\`${UPSTREAM_BASE_SHA}\`"
             echo "- 工作流提交（github.sha，非被测目标）：\`${GITHUB_SHA}\`"
             echo "- 运行：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}（attempt ${GITHUB_RUN_ATTEMPT}）"
+            echo "- 选项：TEST_TARGET=\`${TEST_TARGET:-<all>}\`，BUILD_APK=${BUILD_APK:-true}，ENFORCE_FORMAT=${ENFORCE_FORMAT:-true}"
             echo
             echo "| 检查 | 退出状态 | 日志 |"
             echo "| --- | --- | --- |"
             echo "| \`flutter pub get\` | $(status_of pub-get) | \`pub-get.log\` |"
             echo "| \`dart format --output=none --set-exit-if-changed lib test\` | $(status_of format) | \`format.log\` |"
             echo "| \`flutter analyze\` | $(status_of analyze) | \`analyze.log\` |"
-            echo "| \`flutter test\` | $(status_of test) | \`test.log\` |"
+            echo "| \`$test_label\` | $(status_of test) | \`test.log\` |"
             echo "| \`flutter build apk --debug\` | $(status_of build-apk) | \`build-apk.log\` |"
             echo "| APK checksum/metadata | $(status_of apk-metadata) | \`apk-metadata.log\` |"
             echo
@@ -317,10 +348,20 @@ jobs:
           failed=0
           for name in pub-get format analyze test build-apk apk-metadata; do
             code="$(status_of "$name")"
-            if [ "$code" != "0" ]; then
-              echo "check=$name exit=$code"
-              failed=1
+            if [ "$code" = "0" ]; then
+              continue
             fi
+            if [ "$name" = "format" ] && [ "${ENFORCE_FORMAT:-true}" != "true" ] && [ "$code" != "missing" ]; then
+              echo "check=$name exit=$code recorded_non_blocking=format-baseline"
+              continue
+            fi
+            if { [ "$name" = "build-apk" ] || [ "$name" = "apk-metadata" ]; } \
+              && [ "${BUILD_APK:-true}" != "true" ] && [ "$code" = "SKIPPED" ]; then
+              echo "check=$name exit=$code recorded_non_blocking=build-disabled"
+              continue
+            fi
+            echo "check=$name exit=$code"
+            failed=1
           done
           if [ "$failed" -ne 0 ]; then
             echo "verdict=FAILED"
