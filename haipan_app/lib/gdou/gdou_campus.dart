@@ -24,8 +24,6 @@ class GdouCampusRules {
     required int endSection,
   }) {
     if (campus != GdouCampus.yangjiang) return null;
-    if (startSection != 3 || endSection != 4) return null;
-    if (position.isEmpty || position.contains('慎思楼')) return null;
     return (startMinutes: 10 * 60 + 10, endMinutes: 11 * 60 + 40);
   }
 }
