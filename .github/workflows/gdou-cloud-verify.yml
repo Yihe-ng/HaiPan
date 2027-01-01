@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  TARGET_SHA: 7c174b7067fa8da6db79a0f29f34cb9520dfd427
+  TARGET_SHA: 8195c92955adb5d1d533885b84257b15bb5dc754
   UPSTREAM_BASE_SHA: e3476a5eb32fa6ca1eb02eb376ccbbf88326fdf4
   EXPECTED_FLUTTER: "3.47.2"
   EXPECTED_DART: "3.13.2"
