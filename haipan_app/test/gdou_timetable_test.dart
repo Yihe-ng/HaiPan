@@ -152,9 +152,7 @@ void main() {
     expect(client.requests, contains(JwPaths.timetable));
   });
 
-  testWidgets('打开阳江非慎思楼 3–4 节课程详情，显示 10:10–11:40 及原星期、节次、周次', (
-    tester,
-  ) async {
+  testWidgets('打开阳江非慎思楼 3–4 节课程详情，显示 10:10–11:40 及原星期、节次、周次', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final client = _FixtureJwClient(kbList: [_yangjiangCourse()]);
     await client.ready;
@@ -236,13 +234,7 @@ void main() {
           xqj: '1',
           jcs: '3-4',
         ),
-        _yangjiangCourse(
-          kcmc: '空地点课程',
-          lh: '',
-          cdmc: '',
-          xqj: '2',
-          jcs: '3-4',
-        ),
+        _yangjiangCourse(kcmc: '空地点课程', lh: '', cdmc: '', xqj: '2', jcs: '3-4'),
         _yangjiangCourse(
           kcmc: '一二节课程',
           lh: '博学楼',
@@ -364,17 +356,13 @@ void main() {
     SharedPreferences.setMockInitialValues({
       CustomCourseStore.keyOf(term): jsonEncode([custom.toJson()]),
     });
-    final client = _FixtureJwClient(
-      kbList: [_yangjiangCourse(kcmc: '教务课程')],
-    );
+    final client = _FixtureJwClient(kbList: [_yangjiangCourse(kcmc: '教务课程')]);
     await client.ready;
     final container = _containerWith(client);
 
     final timetable = await container.read(timetableProvider.future);
     final imported = timetable.courses.firstWhere((c) => c.kcmc == '教务课程');
-    final added = timetable.courses.firstWhere(
-      (c) => c.kcmc == '用户自定义课程',
-    );
+    final added = timetable.courses.firstWhere((c) => c.kcmc == '用户自定义课程');
     expect(imported.effectiveTime!.label, '10:10-11:40');
     expect(added.effectiveTime!.label, '10:15-11:50');
   });
