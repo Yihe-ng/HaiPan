@@ -366,4 +366,144 @@ void main() {
     expect(imported.effectiveTime!.label, '10:10-11:40');
     expect(added.effectiveTime!.label, '10:15-11:50');
   });
+
+  test('湖光与海滨指定楼栋和场地在 3–4 / 7–8 节命中特例，普通地点沿用基础表', () async {
+    SharedPreferences.setMockInitialValues({});
+    final cases = <({
+      String name,
+      String xqmc,
+      String xqh1,
+      String lh,
+      String cdmc,
+      String jcs,
+      String expected,
+    })>[
+      (
+        name: '湖光广学楼3-4',
+        xqmc: '湖光校区',
+        xqh1: '',
+        lh: '广学楼',
+        cdmc: 'A101',
+        jcs: '3-4',
+        expected: '10:05-11:35',
+      ),
+      (
+        name: '湖光广学楼7-8',
+        xqmc: '湖光校区',
+        xqh1: '',
+        lh: '广学楼',
+        cdmc: 'A101',
+        jcs: '7-8',
+        expected: '16:25-17:50',
+      ),
+      (
+        name: '湖光明德楼3-4',
+        xqmc: '',
+        xqh1: '湖光校区',
+        lh: '明德楼',
+        cdmc: 'B203',
+        jcs: '3-4',
+        expected: '10:05-11:35',
+      ),
+      (
+        name: '湖光明德楼7-8',
+        xqmc: '湖光',
+        xqh1: '',
+        lh: '明德楼',
+        cdmc: 'B203',
+        jcs: '7-8',
+        expected: '16:25-17:50',
+      ),
+      (
+        name: '海滨实验楼3-4',
+        xqmc: '海滨校区',
+        xqh1: '',
+        lh: '',
+        cdmc: '实验楼301',
+        jcs: '3-4',
+        expected: '10:05-11:35',
+      ),
+      (
+        name: '海滨实验楼7-8',
+        xqmc: '',
+        xqh1: '海滨校区',
+        lh: '',
+        cdmc: '实验楼301',
+        jcs: '7-8',
+        expected: '16:25-17:50',
+      ),
+      (
+        name: '海滨实验楼简写3-4',
+        xqmc: '海滨校区',
+        xqh1: '',
+        lh: '',
+        cdmc: '实506-1计算机（2）室',
+        jcs: '3-4',
+        expected: '10:05-11:35',
+      ),
+      (
+        name: '海滨运动场7-8',
+        xqmc: '海滨校区',
+        xqh1: '',
+        lh: '',
+        cdmc: '东区篮球场',
+        jcs: '7-8',
+        expected: '16:25-17:50',
+      ),
+      (
+        name: '海滨方位词3-4',
+        xqmc: '海滨校区',
+        xqh1: '',
+        lh: '',
+        cdmc: '教学楼东面',
+        jcs: '3-4',
+        expected: '10:05-11:35',
+      ),
+      (
+        name: '湖光普通教室3-4',
+        xqmc: '湖光校区',
+        xqh1: '',
+        lh: '',
+        cdmc: '教学楼A101',
+        jcs: '3-4',
+        expected: '10:15-11:50',
+      ),
+      (
+        name: '海滨普通教室7-8',
+        xqmc: '海滨校区',
+        xqh1: '',
+        lh: '',
+        cdmc: '教学楼B201',
+        jcs: '7-8',
+        expected: '16:30-18:05',
+      ),
+    ];
+    final client = _FixtureJwClient(
+      kbList: [
+        for (final c in cases)
+          _yangjiangCourse(
+            kcmc: c.name,
+            xqmc: c.xqmc,
+            xqh1: c.xqh1,
+            xqhId: '',
+            lh: c.lh,
+            cdmc: c.cdmc,
+            jcs: c.jcs,
+          ),
+      ],
+    );
+    await client.ready;
+    final container = _containerWith(client);
+
+    final timetable = await container.read(timetableProvider.future);
+    final byName = {for (final c in timetable.courses) c.kcmc: c};
+    expect(byName.keys, hasLength(cases.length));
+    for (final c in cases) {
+      expect(
+        byName[c.name]!.effectiveTime!.label,
+        c.expected,
+        reason: c.name,
+      );
+    }
+  });
 }
