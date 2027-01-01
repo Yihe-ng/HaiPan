@@ -55,12 +55,7 @@ String? _sectionEndTime(int section) {
 
 /// 课程起止时间文本，如 "08:10-09:45"（按所在大节区间）
 String _courseTime(CourseEntry c) {
-  final s = _sectionStartTime(c.startSection);
-  final e = _sectionEndTime(c.endSection);
-  if (s == null && e == null) return '';
-  if (s == null) return e!;
-  if (e == null) return s;
-  return '$s-$e';
+  return c.effectiveTime?.label ?? '';
 }
 
 class TimetablePage extends ConsumerStatefulWidget {

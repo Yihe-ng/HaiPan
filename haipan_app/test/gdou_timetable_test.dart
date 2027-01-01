@@ -1,7 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jw_app/api/jw_apis.dart';
 import 'package:jw_app/api/jw_client.dart';
@@ -9,10 +12,23 @@ import 'package:jw_app/api/jw_endpoints.dart';
 import 'package:jw_app/models/models.dart';
 import 'package:jw_app/providers/data_providers.dart';
 import 'package:jw_app/providers/session_provider.dart';
+import 'package:jw_app/theme/app_theme.dart';
+import 'package:jw_app/ui/timetable/timetable_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 教务公开返回里明确的阳江校区编号（见拾光 gdou.js 固定版本）。
 const _yangjiangCampusId = 'BBF8A51ACEA2144EE053768926D2788B';
+const _pathProviderChannel = MethodChannel('plugins.flutter.io/path_provider');
+
+void _mockPathProvider() {
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(_pathProviderChannel, (call) async {
+        if (call.method == 'getApplicationSupportDirectory') {
+          return Directory.systemTemp.path;
+        }
+        return null;
+      });
+}
 
 class _FixtureJwClient extends JwClient {
   _FixtureJwClient({required this.kbList});
@@ -56,14 +72,14 @@ class _FakeSessionNotifier extends SessionNotifier {
   Future<void> mergeStudent(StudentInfo info) async {}
 }
 
+List<Override> _overridesFor(_FixtureJwClient client) => [
+  jwClientProvider.overrideWithValue(client),
+  timetableApiProvider.overrideWithValue(TimetableApi(client)),
+  sessionProvider.overrideWith(_FakeSessionNotifier.new),
+];
+
 ProviderContainer _containerWith(_FixtureJwClient client) {
-  final container = ProviderContainer(
-    overrides: [
-      jwClientProvider.overrideWithValue(client),
-      timetableApiProvider.overrideWithValue(TimetableApi(client)),
-      sessionProvider.overrideWith(_FakeSessionNotifier.new),
-    ],
-  );
+  final container = ProviderContainer(overrides: _overridesFor(client));
   addTearDown(container.dispose);
   return container;
 }
@@ -93,10 +109,12 @@ Map<String, dynamic> _yangjiangCourse({
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(_mockPathProvider);
 
   test('阳江编号明确的非慎思楼 3–4 节课程，有效时间为 10:10–11:40 并保留原排课字段', () async {
     SharedPreferences.setMockInitialValues({});
     final client = _FixtureJwClient(kbList: [_yangjiangCourse()]);
+    await client.ready;
     final container = _containerWith(client);
 
     final timetable = await container.read(timetableProvider.future);
@@ -114,5 +132,48 @@ void main() {
     expect(course.effectiveTime!.startLabel, '10:10');
     expect(course.effectiveTime!.endLabel, '11:40');
     expect(client.requests, contains(JwPaths.timetable));
+  });
+
+  testWidgets('打开阳江非慎思楼 3–4 节课程详情，显示 10:10–11:40 及原星期、节次、周次', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final client = _FixtureJwClient(kbList: [_yangjiangCourse()]);
+    await client.ready;
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: _overridesFor(client),
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: Consumer(
+              builder: (context, ref, _) {
+                final timetable = ref.watch(timetableProvider).valueOrNull;
+                if (timetable == null || timetable.courses.isEmpty) {
+                  return const SizedBox.shrink();
+                }
+                final course = timetable.courses.first;
+                return Center(
+                  child: TextButton(
+                    onPressed: () => showCourseDetail(context, course),
+                    child: const Text('打开课程详情'),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('打开课程详情'), findsOneWidget);
+
+    await tester.tap(find.text('打开课程详情'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('合成课程'), findsOneWidget);
+    expect(find.text('星期二 第3-4节，10:10-11:40'), findsOneWidget);
+    expect(find.text('1-16周'), findsOneWidget);
   });
 }
