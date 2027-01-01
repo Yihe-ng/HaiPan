@@ -369,115 +369,118 @@ void main() {
 
   test('湖光与海滨指定楼栋和场地在 3–4 / 7–8 节命中特例，普通地点沿用基础表', () async {
     SharedPreferences.setMockInitialValues({});
-    final cases = <({
-      String name,
-      String xqmc,
-      String xqh1,
-      String lh,
-      String cdmc,
-      String jcs,
-      String expected,
-    })>[
-      (
-        name: '湖光广学楼3-4',
-        xqmc: '湖光校区',
-        xqh1: '',
-        lh: '',
-        cdmc: '广学楼A101',
-        jcs: '3-4',
-        expected: '10:05-11:35',
-      ),
-      (
-        name: '湖光广学楼7-8',
-        xqmc: '湖光校区',
-        xqh1: '',
-        lh: '',
-        cdmc: '广学楼A101',
-        jcs: '7-8',
-        expected: '16:25-17:50',
-      ),
-      (
-        name: '湖光明德楼3-4',
-        xqmc: '',
-        xqh1: '湖光校区',
-        lh: '',
-        cdmc: '明德楼B203',
-        jcs: '3-4',
-        expected: '10:05-11:35',
-      ),
-      (
-        name: '湖光明德楼7-8',
-        xqmc: '湖光',
-        xqh1: '',
-        lh: '',
-        cdmc: '明德楼B203',
-        jcs: '7-8',
-        expected: '16:25-17:50',
-      ),
-      (
-        name: '海滨实验楼3-4',
-        xqmc: '海滨校区',
-        xqh1: '',
-        lh: '',
-        cdmc: '实验楼301',
-        jcs: '3-4',
-        expected: '10:05-11:35',
-      ),
-      (
-        name: '海滨实验楼7-8',
-        xqmc: '',
-        xqh1: '海滨校区',
-        lh: '',
-        cdmc: '实验楼301',
-        jcs: '7-8',
-        expected: '16:25-17:50',
-      ),
-      (
-        name: '海滨实验楼简写3-4',
-        xqmc: '海滨校区',
-        xqh1: '',
-        lh: '',
-        cdmc: '实506-1计算机（2）室',
-        jcs: '3-4',
-        expected: '10:05-11:35',
-      ),
-      (
-        name: '海滨运动场7-8',
-        xqmc: '海滨校区',
-        xqh1: '',
-        lh: '',
-        cdmc: '东区篮球场',
-        jcs: '7-8',
-        expected: '16:25-17:50',
-      ),
-      (
-        name: '海滨方位词3-4',
-        xqmc: '海滨校区',
-        xqh1: '',
-        lh: '',
-        cdmc: '教学楼东面',
-        jcs: '3-4',
-        expected: '10:05-11:35',
-      ),
-      (
-        name: '湖光普通教室3-4',
-        xqmc: '湖光校区',
-        xqh1: '',
-        lh: '',
-        cdmc: '教学楼A101',
-        jcs: '3-4',
-        expected: '10:15-11:50',
-      ),
-      (
-        name: '海滨普通教室7-8',
-        xqmc: '海滨校区',
-        xqh1: '',
-        lh: '',
-        cdmc: '教学楼B201',
-        jcs: '7-8',
-        expected: '16:30-18:05',
-      ),
-    ];
+    final cases =
+        <
+          ({
+            String name,
+            String xqmc,
+            String xqh1,
+            String lh,
+            String cdmc,
+            String jcs,
+            String expected,
+          })
+        >[
+          (
+            name: '湖光广学楼3-4',
+            xqmc: '湖光校区',
+            xqh1: '',
+            lh: '',
+            cdmc: '广学楼A101',
+            jcs: '3-4',
+            expected: '10:05-11:35',
+          ),
+          (
+            name: '湖光广学楼7-8',
+            xqmc: '湖光校区',
+            xqh1: '',
+            lh: '',
+            cdmc: '广学楼A101',
+            jcs: '7-8',
+            expected: '16:25-17:50',
+          ),
+          (
+            name: '湖光明德楼3-4',
+            xqmc: '',
+            xqh1: '湖光校区',
+            lh: '',
+            cdmc: '明德楼B203',
+            jcs: '3-4',
+            expected: '10:05-11:35',
+          ),
+          (
+            name: '湖光明德楼7-8',
+            xqmc: '湖光',
+            xqh1: '',
+            lh: '',
+            cdmc: '明德楼B203',
+            jcs: '7-8',
+            expected: '16:25-17:50',
+          ),
+          (
+            name: '海滨实验楼3-4',
+            xqmc: '海滨校区',
+            xqh1: '',
+            lh: '',
+            cdmc: '实验楼301',
+            jcs: '3-4',
+            expected: '10:05-11:35',
+          ),
+          (
+            name: '海滨实验楼7-8',
+            xqmc: '',
+            xqh1: '海滨校区',
+            lh: '',
+            cdmc: '实验楼301',
+            jcs: '7-8',
+            expected: '16:25-17:50',
+          ),
+          (
+            name: '海滨实验楼简写3-4',
+            xqmc: '海滨校区',
+            xqh1: '',
+            lh: '',
+            cdmc: '实506-1计算机（2）室',
+            jcs: '3-4',
+            expected: '10:05-11:35',
+          ),
+          (
+            name: '海滨运动场7-8',
+            xqmc: '海滨校区',
+            xqh1: '',
+            lh: '',
+            cdmc: '东区篮球场',
+            jcs: '7-8',
+            expected: '16:25-17:50',
+          ),
+          (
+            name: '海滨方位词3-4',
+            xqmc: '海滨校区',
+            xqh1: '',
+            lh: '',
+            cdmc: '教学楼东面',
+            jcs: '3-4',
+            expected: '10:05-11:35',
+          ),
+          (
+            name: '湖光普通教室3-4',
+            xqmc: '湖光校区',
+            xqh1: '',
+            lh: '',
+            cdmc: '教学楼A101',
+            jcs: '3-4',
+            expected: '10:15-11:50',
+          ),
+          (
+            name: '海滨普通教室7-8',
+            xqmc: '海滨校区',
+            xqh1: '',
+            lh: '',
+            cdmc: '教学楼B201',
+            jcs: '7-8',
+            expected: '16:30-18:05',
+          ),
+        ];
     final client = _FixtureJwClient(
       kbList: [
         for (final c in cases)
@@ -499,60 +502,59 @@ void main() {
     final byName = {for (final c in timetable.courses) c.kcmc: c};
     expect(byName.keys, hasLength(cases.length));
     for (final c in cases) {
-      expect(
-        byName[c.name]!.effectiveTime!.label,
-        c.expected,
-        reason: c.name,
-      );
+      expect(byName[c.name]!.effectiveTime!.label, c.expected, reason: c.name);
     }
   });
 
   test('同一地点换校区不串用规则', () async {
     SharedPreferences.setMockInitialValues({});
-    final cases = <({String name, String xqmc, String cdmc, String jcs, String expected})>[
-      (
-        name: '海滨实验楼',
-        xqmc: '海滨校区',
-        cdmc: '实验楼301',
-        jcs: '3-4',
-        expected: '10:05-11:35',
-      ),
-      (
-        name: '湖光同名实验楼',
-        xqmc: '湖光校区',
-        cdmc: '实验楼301',
-        jcs: '3-4',
-        expected: '10:15-11:50',
-      ),
-      (
-        name: '湖光广学楼',
-        xqmc: '湖光校区',
-        cdmc: '广学楼A101',
-        jcs: '7-8',
-        expected: '16:25-17:50',
-      ),
-      (
-        name: '海滨同名广学楼',
-        xqmc: '海滨校区',
-        cdmc: '广学楼A101',
-        jcs: '7-8',
-        expected: '16:30-18:05',
-      ),
-      (
-        name: '海滨实简写',
-        xqmc: '海滨校区',
-        cdmc: '实506-1计算机（2）室',
-        jcs: '3-4',
-        expected: '10:05-11:35',
-      ),
-      (
-        name: '湖光实简写',
-        xqmc: '湖光校区',
-        cdmc: '实506-1计算机（2）室',
-        jcs: '3-4',
-        expected: '10:15-11:50',
-      ),
-    ];
+    final cases =
+        <
+          ({String name, String xqmc, String cdmc, String jcs, String expected})
+        >[
+          (
+            name: '海滨实验楼',
+            xqmc: '海滨校区',
+            cdmc: '实验楼301',
+            jcs: '3-4',
+            expected: '10:05-11:35',
+          ),
+          (
+            name: '湖光同名实验楼',
+            xqmc: '湖光校区',
+            cdmc: '实验楼301',
+            jcs: '3-4',
+            expected: '10:15-11:50',
+          ),
+          (
+            name: '湖光广学楼',
+            xqmc: '湖光校区',
+            cdmc: '广学楼A101',
+            jcs: '7-8',
+            expected: '16:25-17:50',
+          ),
+          (
+            name: '海滨同名广学楼',
+            xqmc: '海滨校区',
+            cdmc: '广学楼A101',
+            jcs: '7-8',
+            expected: '16:30-18:05',
+          ),
+          (
+            name: '海滨实简写',
+            xqmc: '海滨校区',
+            cdmc: '实506-1计算机（2）室',
+            jcs: '3-4',
+            expected: '10:05-11:35',
+          ),
+          (
+            name: '湖光实简写',
+            xqmc: '湖光校区',
+            cdmc: '实506-1计算机（2）室',
+            jcs: '3-4',
+            expected: '10:15-11:50',
+          ),
+        ];
     final client = _FixtureJwClient(
       kbList: [
         for (final c in cases)
@@ -574,11 +576,7 @@ void main() {
     final byName = {for (final c in timetable.courses) c.kcmc: c};
     expect(byName.keys, hasLength(cases.length));
     for (final c in cases) {
-      expect(
-        byName[c.name]!.effectiveTime!.label,
-        c.expected,
-        reason: c.name,
-      );
+      expect(byName[c.name]!.effectiveTime!.label, c.expected, reason: c.name);
     }
   });
 
@@ -718,11 +716,7 @@ void main() {
     expect(byKey['同段连堂|3-4|1-16周']!.effectiveTime!.label, '10:05-11:35');
     expect(byKey['跨周连堂|1-2|1-8周']!.effectiveTime!.label, '08:10-09:45');
     expect(byKey['跨周连堂|3-4|9-16周']!.effectiveTime!.label, '10:05-11:35');
-    expect(byKey['跨周连堂|1-2|1-8周']!.weeks, {
-      for (var w = 1; w <= 8; w++) w,
-    });
-    expect(byKey['跨周连堂|3-4|9-16周']!.weeks, {
-      for (var w = 9; w <= 16; w++) w,
-    });
+    expect(byKey['跨周连堂|1-2|1-8周']!.weeks, {for (var w = 1; w <= 8; w++) w});
+    expect(byKey['跨周连堂|3-4|9-16周']!.weeks, {for (var w = 9; w <= 16; w++) w});
   });
 }
