@@ -15,15 +15,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 const _yangjiangCampusId = 'BBF8A51ACEA2144EE053768926D2788B';
 
 class _FixtureJwClient extends JwClient {
-  _FixtureJwClient({
-    required this.kbList,
-    this.sjkList = const [],
-    this.offline = false,
-  });
+  _FixtureJwClient({required this.kbList});
 
   final List<Map<String, dynamic>> kbList;
-  final List<Map<String, dynamic>> sjkList;
-  bool offline;
   final List<String> requests = [];
 
   @override
@@ -35,13 +29,6 @@ class _FixtureJwClient extends JwClient {
     bool sessionExpiryOn910 = true,
   }) async {
     requests.add(path);
-    if (offline) {
-      throw DioException(
-        requestOptions: RequestOptions(path: path),
-        type: DioExceptionType.connectionError,
-        message: 'offline fixture',
-      );
-    }
     final options = RequestOptions(path: path);
     if (path == JwPaths.timetable) {
       return Response(
@@ -49,7 +36,7 @@ class _FixtureJwClient extends JwClient {
         statusCode: 200,
         data: jsonEncode({
           'kbList': kbList,
-          'sjkList': sjkList,
+          'sjkList': <dynamic>[],
           'xsxx': <String, dynamic>{},
         }),
       );
