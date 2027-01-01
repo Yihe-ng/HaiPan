@@ -214,4 +214,51 @@ void main() {
     expect(course.effectiveTime!.endLabel, '11:40');
     expect(offline.requests, isEmpty);
   });
+
+  test('阳江慎思楼、空地点与其他节次不套用 3–4 节非慎思楼特例', () async {
+    SharedPreferences.setMockInitialValues({});
+    final client = _FixtureJwClient(
+      kbList: [
+        _yangjiangCourse(
+          kcmc: '慎思楼课程',
+          lh: '慎思楼',
+          cdmc: '301',
+          xqj: '1',
+          jcs: '3-4',
+        ),
+        _yangjiangCourse(
+          kcmc: '空地点课程',
+          lh: '',
+          cdmc: '',
+          xqj: '2',
+          jcs: '3-4',
+        ),
+        _yangjiangCourse(
+          kcmc: '一二节课程',
+          lh: '博学楼',
+          cdmc: 'A302',
+          xqj: '3',
+          jcs: '1-2',
+        ),
+        _yangjiangCourse(
+          kcmc: '七八节课程',
+          lh: '博学楼',
+          cdmc: 'B203',
+          xqj: '4',
+          jcs: '7-8',
+        ),
+      ],
+    );
+    await client.ready;
+    final container = _containerWith(client);
+
+    final timetable = await container.read(timetableProvider.future);
+    final byName = {for (final c in timetable.courses) c.kcmc: c};
+
+    expect(byName.keys, hasLength(4));
+    expect(byName['慎思楼课程']!.effectiveTime!.label, '10:15-11:50');
+    expect(byName['空地点课程']!.effectiveTime!.label, '10:15-11:50');
+    expect(byName['一二节课程']!.effectiveTime!.label, '08:10-09:45');
+    expect(byName['七八节课程']!.effectiveTime!.label, '16:30-18:05');
+  });
 }
