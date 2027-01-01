@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jw_app/api/jw_apis.dart';
 import 'package:jw_app/api/jw_client.dart';
@@ -16,6 +18,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// 教务公开返回里明确的阳江校区编号（见拾光 gdou.js 固定版本）。
 const _yangjiangCampusId = 'BBF8A51ACEA2144EE053768926D2788B';
+const _pathProviderChannel = MethodChannel('plugins.flutter.io/path_provider');
+
+void _mockPathProvider() {
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(_pathProviderChannel, (call) async {
+        if (call.method == 'getApplicationSupportDirectory') {
+          return Directory.systemTemp.path;
+        }
+        return null;
+      });
+}
 
 class _FixtureJwClient extends JwClient {
   _FixtureJwClient({required this.kbList});
@@ -96,10 +109,12 @@ Map<String, dynamic> _yangjiangCourse({
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(_mockPathProvider);
 
   test('阳江编号明确的非慎思楼 3–4 节课程，有效时间为 10:10–11:40 并保留原排课字段', () async {
     SharedPreferences.setMockInitialValues({});
     final client = _FixtureJwClient(kbList: [_yangjiangCourse()]);
+    await client.ready;
     final container = _containerWith(client);
 
     final timetable = await container.read(timetableProvider.future);
@@ -124,6 +139,7 @@ void main() {
   ) async {
     SharedPreferences.setMockInitialValues({});
     final client = _FixtureJwClient(kbList: [_yangjiangCourse()]);
+    await client.ready;
 
     await tester.pumpWidget(
       ProviderScope(
