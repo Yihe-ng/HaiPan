@@ -265,10 +265,14 @@ class SettingsController extends Notifier<AppSettings> {
     TermUtils.semesterStartOverride = semesterStart;
     final manualOverrides = p.getKeys().contains(_kManualSectionTimes)
         ? SectionTimes.decodeOverrides(p.getString(_kManualSectionTimes))
-        : SectionTimes.diffFromBase(
-            kDefaultSectionTimes,
-            SectionTimes.decode(p.getString(_kSectionTimes)),
-          );
+        : p.getKeys().contains(_kSectionTimes)
+        ? {
+            for (final t in SectionTimes.decode(
+              p.getString(_kSectionTimes),
+            ))
+              t.section: t,
+          }
+        : <int, SectionTime>{};
     final sectionTimes = SectionTimes.overlay(
       kDefaultSectionTimes,
       manualOverrides,

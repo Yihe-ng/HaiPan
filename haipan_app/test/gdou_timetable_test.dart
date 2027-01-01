@@ -768,4 +768,104 @@ void main() {
     expect(byName['普通课程']!.effectiveTime!.label, '10:20-11:50');
     expect(byName['自定义课程']!.effectiveTime!.label, '10:20-11:50');
   });
+
+  test('旧整表迁移只把显式差异视为手动覆写，只改其他设置或 11–12 留空不产生覆写', () async {
+    final legacyEdited = SectionTimes.encode([
+      for (final t in kDefaultSectionTimes)
+        t.section == 3 ? const SectionTime(3, 10 * 60 + 20, 11 * 60) : t,
+    ]);
+    final legacyDefault = SectionTimes.encode(kDefaultSectionTimes);
+    final legacyBlank = [
+      '1=08:10-08:55',
+      '2=09:00-09:45',
+      '3=10:15-11:00',
+      '4=11:05-11:50',
+      '5=14:30-15:15',
+      '6=15:20-16:05',
+      '7=16:30-17:15',
+      '8=17:20-18:05',
+      '9=19:30-20:15',
+      '10=20:25-21:10',
+      '11=',
+      '12=',
+    ].join(';');
+
+    Future<({ProviderContainer container, SharedPreferences prefs})> loadLegacy(
+      String raw, {
+      required int expectedManualCount,
+    }) async {
+      SharedPreferences.setMockInitialValues({'settings_section_times': raw});
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      await container.read(settingsProvider.notifier).load();
+      final settings = container.read(settingsProvider);
+      expect(settings.manualSectionTimes, hasLength(expectedManualCount));
+      await container.read(settingsProvider.notifier).setFontSize(1.1);
+      final prefs = await SharedPreferences.getInstance();
+      return (container: container, prefs: prefs);
+    }
+
+    final edited = await loadLegacy(legacyEdited, expectedManualCount: 1);
+    expect(edited.container.read(settingsProvider).manualSectionTimes.keys, [3]);
+    expect(edited.prefs.getString('settings_section_times_manual'), '3=10:20-11:00');
+
+    final untouched = await loadLegacy(legacyDefault, expectedManualCount: 0);
+    expect(untouched.prefs.getString('settings_section_times_manual'), '');
+    expect(
+      untouched.container
+          .read(settingsProvider)
+          .sectionTimes
+          .firstWhere((t) => t.section == 3)
+          .startLabel,
+      '10:15',
+    );
+
+    final blank = await loadLegacy(legacyBlank, expectedManualCount: 0);
+    expect(blank.prefs.getString('settings_section_times_manual'), '');
+    final blank11 = blank.container
+        .read(settingsProvider)
+        .sectionTimes
+        .firstWhere((t) => t.section == 11);
+    expect(blank11.isSet, isFalse);
+  });
+
+  test('跨学期旧课表缓存配合旧版手动设置仍按手动基础时间显示', () async {
+    const term = Term('2024', '12');
+    final cacheKey = TimetableNotifier.keyOf(term);
+    final legacyEdited = SectionTimes.encode([
+      for (final t in kDefaultSectionTimes)
+        t.section == 3 ? const SectionTime(3, 10 * 60 + 20, 11 * 60) : t,
+    ]);
+    SharedPreferences.setMockInitialValues({
+      'settings_section_times': legacyEdited,
+      cacheKey: jsonEncode({
+        'courses': [
+          {
+            'kcmc': '旧学期课程',
+            'teacher': '合成教师',
+            'room': '教学楼A101',
+            'weekday': 2,
+            'startSection': 3,
+            'endSection': 4,
+            'zcd': '1-16周',
+            'weeks': [for (var w = 1; w <= 16; w++) w],
+          },
+        ],
+        'sjk': <dynamic>[],
+        'student': <String, dynamic>{},
+      }),
+      'cache_ts_$cacheKey': DateTime.now().millisecondsSinceEpoch,
+      'cache_timetable_schema': '2',
+    });
+    final offline = _FixtureJwClient(kbList: const [], offline: true);
+    await offline.ready;
+    final container = _containerWith(offline);
+    container.read(termProvider('timetable').notifier).state = term;
+    await container.read(settingsProvider.notifier).load();
+
+    final timetable = await container.read(timetableProvider.future);
+    expect(timetable.courses, hasLength(1));
+    expect(timetable.courses.single.kcmc, '旧学期课程');
+    expect(timetable.courses.single.effectiveTime!.label, '10:20-11:50');
+  });
 }
