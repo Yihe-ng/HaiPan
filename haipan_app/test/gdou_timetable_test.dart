@@ -13,9 +13,11 @@ import 'package:jw_app/api/jw_endpoints.dart';
 import 'package:jw_app/models/models.dart';
 import 'package:jw_app/providers/data_providers.dart';
 import 'package:jw_app/providers/session_provider.dart';
+import 'package:jw_app/providers/settings_provider.dart';
 import 'package:jw_app/theme/app_theme.dart';
 import 'package:jw_app/ui/timetable/timetable_page.dart';
 import 'package:jw_app/util/custom_course_store.dart';
+import 'package:jw_app/util/section_times.dart';
 import 'package:jw_app/util/term_utils.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -127,7 +129,10 @@ Map<String, dynamic> _yangjiangCourse({
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUp(_mockPathProvider);
+  setUp(() {
+    _mockPathProvider();
+    SectionTimes.reset();
+  });
 
   test('阳江编号明确的非慎思楼 3–4 节课程，有效时间为 10:10–11:40 并保留原排课字段', () async {
     SharedPreferences.setMockInitialValues({});
@@ -718,5 +723,49 @@ void main() {
     expect(byKey['跨周连堂|3-4|9-16周']!.effectiveTime!.label, '10:05-11:35');
     expect(byKey['跨周连堂|1-2|1-8周']!.weeks, {for (var w = 1; w <= 8; w++) w});
     expect(byKey['跨周连堂|3-4|9-16周']!.weeks, {for (var w = 9; w <= 16; w++) w});
+  });
+
+  test('新存储的手动第 3 节时间优先于自动结果，阳江错峰仍是特例', () async {
+    final term = TermUtils.currentTerm();
+    final custom = CourseEntry(
+      kcmc: '自定义课程',
+      room: '教学楼A101',
+      weekday: 4,
+      startSection: 3,
+      endSection: 4,
+      zcd: '1-16周',
+      weeks: {for (var w = 1; w <= 16; w++) w},
+    );
+    SharedPreferences.setMockInitialValues({
+      'settings_section_times_manual': '3=10:20-11:00',
+      CustomCourseStore.keyOf(term): jsonEncode([custom.toJson()]),
+    });
+    final client = _FixtureJwClient(
+      kbList: [
+        _yangjiangCourse(kcmc: '阳江错峰'),
+        _yangjiangCourse(
+          kcmc: '普通课程',
+          xqmc: '湖光校区',
+          xqhId: '',
+          lh: '',
+          cdmc: '教学楼A101',
+        ),
+      ],
+    );
+    await client.ready;
+    final container = _containerWith(client);
+    await container.read(settingsProvider.notifier).load();
+
+    final s3 = container
+        .read(settingsProvider)
+        .sectionTimes
+        .firstWhere((t) => t.section == 3);
+    expect(s3.startLabel, '10:20');
+
+    final timetable = await container.read(timetableProvider.future);
+    final byName = {for (final c in timetable.courses) c.kcmc: c};
+    expect(byName['阳江错峰']!.effectiveTime!.label, '10:10-11:40');
+    expect(byName['普通课程']!.effectiveTime!.label, '10:20-11:50');
+    expect(byName['自定义课程']!.effectiveTime!.label, '10:20-11:50');
   });
 }
