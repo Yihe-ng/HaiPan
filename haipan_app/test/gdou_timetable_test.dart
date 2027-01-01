@@ -630,4 +630,99 @@ void main() {
     expect(reopenedTimes, firstTimes);
     expect(offline.requests, isEmpty);
   });
+
+  test('单节、跨段连堂与不同周次不扩大错峰范围且不合并时间边界', () async {
+    SharedPreferences.setMockInitialValues({});
+    final client = _FixtureJwClient(
+      kbList: [
+        _yangjiangCourse(
+          kcmc: '单节三',
+          xqmc: '湖光校区',
+          xqhId: '',
+          lh: '',
+          cdmc: '广学楼A101',
+          xqj: '1',
+          jcs: '3',
+        ),
+        _yangjiangCourse(
+          kcmc: '跨段一至四',
+          xqmc: '湖光校区',
+          xqhId: '',
+          lh: '',
+          cdmc: '广学楼A101',
+          xqj: '2',
+          jcs: '1-4',
+        ),
+        _yangjiangCourse(
+          kcmc: '跨段六至八',
+          xqmc: '湖光校区',
+          xqhId: '',
+          lh: '',
+          cdmc: '明德楼B203',
+          xqj: '4',
+          jcs: '6-8',
+        ),
+        _yangjiangCourse(
+          kcmc: '同段连堂',
+          xqmc: '湖光校区',
+          xqhId: '',
+          lh: '',
+          cdmc: '广学楼A101',
+          xqj: '3',
+          jcs: '1-2',
+        ),
+        _yangjiangCourse(
+          kcmc: '同段连堂',
+          xqmc: '湖光校区',
+          xqhId: '',
+          lh: '',
+          cdmc: '广学楼A101',
+          xqj: '3',
+          jcs: '3-4',
+        ),
+        _yangjiangCourse(
+          kcmc: '跨周连堂',
+          xqmc: '湖光校区',
+          xqhId: '',
+          lh: '',
+          cdmc: '广学楼A101',
+          xqj: '5',
+          jcs: '1-2',
+          zcd: '1-8周',
+        ),
+        _yangjiangCourse(
+          kcmc: '跨周连堂',
+          xqmc: '湖光校区',
+          xqhId: '',
+          lh: '',
+          cdmc: '广学楼A101',
+          xqj: '5',
+          jcs: '3-4',
+          zcd: '9-16周',
+        ),
+      ],
+    );
+    await client.ready;
+    final container = _containerWith(client);
+
+    final timetable = await container.read(timetableProvider.future);
+    expect(timetable.courses, hasLength(7));
+    final byKey = {
+      for (final c in timetable.courses)
+        '${c.kcmc}|${c.startSection}-${c.endSection}|${c.zcd}': c,
+    };
+    expect(byKey['单节三|3-3|1-16周']!.effectiveTime!.label, '10:15-11:00');
+    expect(byKey['跨段一至四|1-4|1-16周']!.effectiveTime!.label, '08:10-11:50');
+    expect(byKey['跨段六至八|6-8|1-16周']!.effectiveTime!.label, '15:20-18:05');
+    expect(byKey['同段连堂|1-2|1-16周']!.effectiveTime!.label, '08:10-09:45');
+    expect(byKey['同段连堂|3-4|1-16周']!.effectiveTime!.label, '10:05-11:35');
+    expect(byKey['跨周连堂|1-2|1-8周']!.effectiveTime!.label, '08:10-09:45');
+    expect(byKey['跨周连堂|3-4|9-16周']!.effectiveTime!.label, '10:05-11:35');
+    expect(byKey['跨周连堂|1-2|1-8周']!.weeks, {
+      for (var w = 1; w <= 8; w++) w,
+    });
+    expect(byKey['跨周连堂|3-4|9-16周']!.weeks, {
+      for (var w = 9; w <= 16; w++) w,
+    });
+  });
 }

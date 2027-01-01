@@ -123,7 +123,7 @@ class GdouCampusRules {
     if (config == null) return null;
     GdouSpecialBlock? block;
     for (final b in config.specialBlocks) {
-      if (b.startSection == startSection && b.endSection == endSection) {
+      if (startSection <= b.endSection && endSection >= b.startSection) {
         block = b;
         break;
       }
