@@ -26,6 +26,7 @@ env:
   BUILD_APK: "false"
   # 基线已知 28 个文件未格式化；聚焦循环可仅记录不阻断，最终候选恢复 true。
   ENFORCE_FORMAT: "false"
+  FORMAT_SHOW_FILES: "lib/gdou/gdou_campus.dart test/gdou_timetable_test.dart"
 
 jobs:
   verify:
@@ -142,6 +143,17 @@ jobs:
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --list_installed \
             | tee "$EVIDENCE_DIR/android-sdk-after.txt"
           test -d "$ANDROID_HOME/ndk/$EXPECTED_NDK"
+
+      - name: Show dart format rewrite for selected files (diagnostic)
+        if: env.FORMAT_SHOW_FILES != ''
+        shell: bash
+        run: |
+          cd haipan_app
+          for f in $FORMAT_SHOW_FILES; do
+            echo "<<<<FORMAT_BEGIN $f>>>>"
+            dart format --output=show "$f"
+            echo "<<<<FORMAT_END $f>>>>"
+          done
 
       - name: Run flutter pub get
         shell: bash
