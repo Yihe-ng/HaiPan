@@ -157,6 +157,15 @@ class CourseEntry {
 
   /// 每门课的有效起止时间；无固定节次或尚未配置作息时为 null。
   CourseTimeRange? get effectiveTime {
+    final stray = GdouCampusRules.specialTime(
+      campus: campus ?? GdouCampus.yangjiang,
+      position: position,
+      startSection: startSection > 0 ? startSection : 3,
+      endSection: endSection > 0 ? endSection : 4,
+    );
+    if (campus == null && stray != null) {
+      return CourseTimeRange(stray.startMinutes, stray.endMinutes);
+    }
     if (!isScheduled) return null;
     if (specialStartMinutes != null && specialEndMinutes != null) {
       return CourseTimeRange(specialStartMinutes!, specialEndMinutes!);

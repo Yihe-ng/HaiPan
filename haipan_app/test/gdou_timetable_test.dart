@@ -15,6 +15,7 @@ import 'package:jw_app/providers/data_providers.dart';
 import 'package:jw_app/providers/session_provider.dart';
 import 'package:jw_app/theme/app_theme.dart';
 import 'package:jw_app/ui/timetable/timetable_page.dart';
+import 'package:jw_app/util/custom_course_store.dart';
 import 'package:jw_app/util/term_utils.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -33,9 +34,14 @@ void _mockPathProvider() {
 }
 
 class _FixtureJwClient extends JwClient {
-  _FixtureJwClient({required this.kbList, this.offline = false});
+  _FixtureJwClient({
+    required this.kbList,
+    this.sjkList = const [],
+    this.offline = false,
+  });
 
   final List<Map<String, dynamic>> kbList;
+  final List<Map<String, dynamic>> sjkList;
   final bool offline;
   final List<String> requests = [];
   Completer<void>? gate;
@@ -64,7 +70,7 @@ class _FixtureJwClient extends JwClient {
         statusCode: 200,
         data: jsonEncode({
           'kbList': kbList,
-          'sjkList': <dynamic>[],
+          'sjkList': sjkList,
           'xsxx': <String, dynamic>{},
         }),
       );
@@ -317,5 +323,59 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('cache_timetable_schema'), '3');
     expect(prefs.getString(cacheKey), contains('specialStartMinutes'));
+  });
+
+  test('无节次实践课即使地点为非慎思楼也不触发特例', () async {
+    SharedPreferences.setMockInitialValues({});
+    final client = _FixtureJwClient(
+      kbList: const [],
+      sjkList: [
+        {
+          'kcmc': '合成实践课',
+          'jsxm': '合成教师',
+          'jxdd': '博学楼 A302',
+          'qsjsz': '1-16周',
+          'lh': '博学楼',
+          'cdmc': 'A302',
+        },
+      ],
+    );
+    await client.ready;
+    final container = _containerWith(client);
+
+    final timetable = await container.read(timetableProvider.future);
+    expect(timetable.sjk, hasLength(1));
+    final practice = timetable.sjk.single;
+    expect(practice.isScheduled, isFalse);
+    expect(practice.effectiveTime, isNull);
+  });
+
+  test('用户添加的同名地点自定义课程沿用基础作息，不触发特例', () async {
+    final term = TermUtils.currentTerm();
+    final custom = CourseEntry(
+      kcmc: '用户自定义课程',
+      room: '博学楼 A302',
+      weekday: 4,
+      startSection: 3,
+      endSection: 4,
+      zcd: '1-16周',
+      weeks: {for (var w = 1; w <= 16; w++) w},
+    );
+    SharedPreferences.setMockInitialValues({
+      CustomCourseStore.keyOf(term): jsonEncode([custom.toJson()]),
+    });
+    final client = _FixtureJwClient(
+      kbList: [_yangjiangCourse(kcmc: '教务课程')],
+    );
+    await client.ready;
+    final container = _containerWith(client);
+
+    final timetable = await container.read(timetableProvider.future);
+    final imported = timetable.courses.firstWhere((c) => c.kcmc == '教务课程');
+    final added = timetable.courses.firstWhere(
+      (c) => c.kcmc == '用户自定义课程',
+    );
+    expect(imported.effectiveTime!.label, '10:10-11:40');
+    expect(added.effectiveTime!.label, '10:15-11:50');
   });
 }
