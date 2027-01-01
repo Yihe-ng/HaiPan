@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../gdou/gdou_timetable_adapter.dart';
 import '../models/models.dart';
 import '../util/app_log.dart';
 import '../util/local_cache.dart';
@@ -41,10 +42,9 @@ class TimetableApi {
       }
       throw Exception('课表数据格式异常');
     }
-    final kbList = (data['kbList'] as List? ?? [])
-        .map((e) => CourseEntry.fromKb(Map<String, dynamic>.from(e)))
-        .where((c) => c.kcmc.isNotEmpty)
-        .toList();
+    final kbList = GdouTimetableAdapter.parseKbList(
+      data['kbList'] as List? ?? const [],
+    );
     final sjkList = (data['sjkList'] as List? ?? [])
         .map((e) => CourseEntry.fromSjk(Map<String, dynamic>.from(e)))
         .where((c) => c.kcmc.isNotEmpty)
