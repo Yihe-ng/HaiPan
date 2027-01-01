@@ -96,9 +96,9 @@ class TimetableNotifier extends AsyncNotifier<Timetable> {
   static String keyOf(Term term) => 'cache_timetable_${term.xnm}_${term.xqm}';
 
   /// 课表缓存结构版本：v2 起每行带课程代码/学分/课程类别（通识学分页依赖）。
-  /// 老缓存缺这些字段，标记未就绪时后台静默重拉一次，不阻塞首屏。
+  /// v3 起保留广海校区/楼栋与场地特例时间；旧缓存仍可秒开，并后台重拉补齐。
   static const String _schemaKey = 'cache_timetable_schema';
-  static const String _schemaVersion = '2';
+  static const String _schemaVersion = '3';
 
   /// 把手动添加的课程并进教务课表：课表页、今日课程、桌面小组件共用同一份数据
   Timetable _merge(Timetable t, List<CourseEntry> custom) {
