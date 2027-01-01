@@ -42,11 +42,7 @@ class _FixtureJwClient extends JwClient {
       );
     }
     if (path.startsWith(JwPaths.calendar)) {
-      return Response(
-        requestOptions: options,
-        statusCode: 200,
-        data: '[]',
-      );
+      return Response(requestOptions: options, statusCode: 200, data: '[]');
     }
     throw StateError('Unexpected request in fixture: $path');
   }
@@ -54,8 +50,7 @@ class _FixtureJwClient extends JwClient {
 
 class _FakeSessionNotifier extends SessionNotifier {
   @override
-  SessionState build() =>
-      const SessionState(status: SessionStatus.loggedOut);
+  SessionState build() => const SessionState(status: SessionStatus.loggedOut);
 
   @override
   Future<void> mergeStudent(StudentInfo info) async {}

@@ -6,8 +6,7 @@ class GdouCampusRules {
   GdouCampusRules._();
 
   /// 阳江校区编号（只在原始课表记录上匹配）。
-  static const String yangjiangCampusId =
-      'BBF8A51ACEA2144EE053768926D2788B';
+  static const String yangjiangCampusId = 'BBF8A51ACEA2144EE053768926D2788B';
 
   static GdouCampus? detectFromKb(Map<String, dynamic> json) {
     final campusId = '${json['xqh_id'] ?? ''}'.trim();
@@ -15,8 +14,7 @@ class GdouCampusRules {
     return null;
   }
 
-  static bool useBuilding(GdouCampus? campus) =>
-      campus == GdouCampus.yangjiang;
+  static bool useBuilding(GdouCampus? campus) => campus == GdouCampus.yangjiang;
 
   /// 明确场地特例优先于基础作息；未命中返回 null。
   static ({int startMinutes, int endMinutes})? specialTime({
