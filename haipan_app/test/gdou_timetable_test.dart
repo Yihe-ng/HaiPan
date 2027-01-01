@@ -1,0 +1,135 @@
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:jw_app/api/jw_apis.dart';
+import 'package:jw_app/api/jw_client.dart';
+import 'package:jw_app/api/jw_endpoints.dart';
+import 'package:jw_app/models/models.dart';
+import 'package:jw_app/providers/data_providers.dart';
+import 'package:jw_app/providers/session_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// 教务公开返回里明确的阳江校区编号（见拾光 gdou.js 固定版本）。
+const _yangjiangCampusId = 'BBF8A51ACEA2144EE053768926D2788B';
+
+class _FixtureJwClient extends JwClient {
+  _FixtureJwClient({
+    required this.kbList,
+    this.sjkList = const [],
+    this.offline = false,
+  });
+
+  final List<Map<String, dynamic>> kbList;
+  final List<Map<String, dynamic>> sjkList;
+  bool offline;
+  final List<String> requests = [];
+
+  @override
+  Future<Response> postData(
+    String path,
+    Map<String, dynamic> data, {
+    String? referer,
+    ResponseType? responseType,
+    bool sessionExpiryOn910 = true,
+  }) async {
+    requests.add(path);
+    if (offline) {
+      throw DioException(
+        requestOptions: RequestOptions(path: path),
+        type: DioExceptionType.connectionError,
+        message: 'offline fixture',
+      );
+    }
+    final options = RequestOptions(path: path);
+    if (path == JwPaths.timetable) {
+      return Response(
+        requestOptions: options,
+        statusCode: 200,
+        data: jsonEncode({
+          'kbList': kbList,
+          'sjkList': sjkList,
+          'xsxx': <String, dynamic>{},
+        }),
+      );
+    }
+    if (path.startsWith(JwPaths.calendar)) {
+      return Response(
+        requestOptions: options,
+        statusCode: 200,
+        data: '[]',
+      );
+    }
+    throw StateError('Unexpected request in fixture: $path');
+  }
+}
+
+class _FakeSessionNotifier extends SessionNotifier {
+  @override
+  SessionState build() =>
+      const SessionState(status: SessionStatus.loggedOut);
+
+  @override
+  Future<void> mergeStudent(StudentInfo info) async {}
+}
+
+ProviderContainer _containerWith(_FixtureJwClient client) {
+  final container = ProviderContainer(
+    overrides: [
+      jwClientProvider.overrideWithValue(client),
+      timetableApiProvider.overrideWithValue(TimetableApi(client)),
+      sessionProvider.overrideWith(_FakeSessionNotifier.new),
+    ],
+  );
+  addTearDown(container.dispose);
+  return container;
+}
+
+Map<String, dynamic> _yangjiangCourse({
+  String kcmc = '合成课程',
+  String xqmc = '',
+  String xqh1 = '',
+  String xqhId = _yangjiangCampusId,
+  String lh = '博学楼',
+  String cdmc = 'A302',
+  String xqj = '2',
+  String jcs = '3-4',
+  String zcd = '1-16周',
+}) => {
+  'kcmc': kcmc,
+  'xm': '合成教师',
+  'lh': lh,
+  'cdmc': cdmc,
+  'xqj': xqj,
+  'jcs': jcs,
+  'zcd': zcd,
+  'xqmc': xqmc,
+  'xqh1': xqh1,
+  'xqh_id': xqhId,
+};
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('阳江编号明确的非慎思楼 3–4 节课程，有效时间为 10:10–11:40 并保留原排课字段', () async {
+    SharedPreferences.setMockInitialValues({});
+    final client = _FixtureJwClient(kbList: [_yangjiangCourse()]);
+    final container = _containerWith(client);
+
+    final timetable = await container.read(timetableProvider.future);
+
+    expect(timetable.courses, hasLength(1));
+    final course = timetable.courses.single;
+    expect(course.kcmc, '合成课程');
+    expect(course.weekday, 2);
+    expect(course.startSection, 3);
+    expect(course.endSection, 4);
+    expect(course.zcd, '1-16周');
+    expect(course.weeks, {for (var w = 1; w <= 16; w++) w});
+    expect(course.effectiveTime, isNotNull);
+    expect(course.effectiveTime!.startLabel, '10:10');
+    expect(course.effectiveTime!.endLabel, '11:40');
+    expect(client.requests, contains(JwPaths.timetable));
+  });
+}

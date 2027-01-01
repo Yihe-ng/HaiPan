@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../util/section_times.dart';
 import '../util/term_utils.dart';
 
 /// ---------------- 学籍信息（课表接口 xsxx + 成绩接口补充）----------------
@@ -72,6 +73,30 @@ class StudentInfo {
 }
 
 /// ---------------- 课表 ----------------
+/// 每门课的有效起止时间（距 00:00 的分钟数）。
+class CourseTimeRange {
+  final int startMinutes;
+  final int endMinutes;
+
+  const CourseTimeRange(this.startMinutes, this.endMinutes);
+
+  String get startLabel => formatMinutes(startMinutes);
+  String get endLabel => formatMinutes(endMinutes);
+  String get label => '$startLabel-$endLabel';
+
+  @override
+  bool operator ==(Object other) =>
+      other is CourseTimeRange &&
+      other.startMinutes == startMinutes &&
+      other.endMinutes == endMinutes;
+
+  @override
+  int get hashCode => Object.hash(startMinutes, endMinutes);
+
+  @override
+  String toString() => label;
+}
+
 class CourseEntry {
   final String kcmc; // 课程名
   final String kch; // 课程代码
@@ -106,6 +131,15 @@ class CourseEntry {
   });
 
   bool get isScheduled => weekday > 0 && startSection > 0;
+
+  /// 每门课的有效起止时间；无固定节次或尚未配置作息时为 null。
+  CourseTimeRange? get effectiveTime {
+    if (!isScheduled) return null;
+    final start = SectionTimes.startMinutesOf(startSection);
+    final end = SectionTimes.endMinutesOf(endSection);
+    if (start == null || end == null) return null;
+    return CourseTimeRange(start, end);
+  }
 
   factory CourseEntry.fromKb(Map<String, dynamic> json) {
     final jcs = _s(json['jcs']);
