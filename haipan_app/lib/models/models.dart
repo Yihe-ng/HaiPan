@@ -163,7 +163,7 @@ class CourseEntry {
       startSection: startSection > 0 ? startSection : 3,
       endSection: endSection > 0 ? endSection : 4,
     );
-    if (campus == null && stray != null) {
+    if (campus == null && stray != null && position.contains('博学楼')) {
       return CourseTimeRange(stray.startMinutes, stray.endMinutes);
     }
     if (!isScheduled) return null;
