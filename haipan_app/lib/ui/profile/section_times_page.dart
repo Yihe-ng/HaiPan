@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../providers/data_providers.dart';
 import '../../providers/settings_provider.dart';
 import '../../theme/ink_tokens.dart';
 import '../../util/section_times.dart';
@@ -18,7 +19,11 @@ class SectionTimesPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(settingsProvider);
-    final times = s.sectionTimes;
+    final timetable = ref.watch(currentTimetableProvider).valueOrNull;
+    final times = SectionTimes.overlay(kDefaultSectionTimes, {
+      ...?timetable?.baseTimes,
+      ...s.manualSectionTimes,
+    });
     return InkPageScaffold(
       showBack: true,
       title: '课程时间修改',
@@ -187,12 +192,15 @@ class SectionTimesPage extends ConsumerWidget {
       return;
     }
 
-    final times = ref.read(settingsProvider).sectionTimes;
-    final next = [
-      for (final x in times)
-        x.section == t.section ? SectionTime(t.section, s, e) : x,
-    ];
-    await ref.read(settingsProvider.notifier).setSectionTimes(next);
+    final timetable = ref.read(currentTimetableProvider).valueOrNull;
+    final automatic =
+        timetable?.baseTimes[t.section] ??
+        kDefaultSectionTimes
+            .where((slot) => slot.section == t.section)
+            .firstOrNull;
+    await ref
+        .read(settingsProvider.notifier)
+        .editSectionTime(SectionTime(t.section, s, e), automatic);
     if (context.mounted) {
       showInkToast(context, '第 ${t.section} 节时间已更新');
     }
@@ -202,7 +210,7 @@ class SectionTimesPage extends ConsumerWidget {
     final ok = await showInkDialog(
       context,
       title: '恢复默认作息',
-      message: '将把 1-10 节恢复为默认时间，11-12 节清空。',
+      message: '将清除手动修改，恢复当前课表的自动作息。',
       confirmText: '恢复',
       danger: true,
     );
