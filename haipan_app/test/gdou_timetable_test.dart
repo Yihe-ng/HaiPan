@@ -96,6 +96,11 @@ class _FixtureJwClient extends JwClient {
   }
 }
 
+class _FixtureExams extends ExamsNotifier {
+  @override
+  Future<List<Exam>> build() async => [];
+}
+
 class _FakeSessionNotifier extends SessionNotifier {
   @override
   SessionState build() => const SessionState(status: SessionStatus.loggedOut);
@@ -211,6 +216,36 @@ void main() {
       '湖光乙': '08:20-09:05',
       '未知': '08:20-09:05',
     });
+  });
+
+  testWidgets('全部有效课程校区未知时可手选阳江并打开正确详情', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final client = _FixtureJwClient(
+      kbList: [_yangjiangCourse(xqhId: '', lh: '慎思楼')],
+    );
+    await client.ready;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ..._overridesFor(client),
+          termProvider('timetable').overrideWith((ref) => const Term('2024', '12')),
+          partnerSnapshotProvider.overrideWith((ref) => const Stream.empty()),
+          examsProvider.overrideWith(_FixtureExams.new),
+        ],
+        child: MaterialApp(theme: AppTheme.light, home: const TimetablePage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('选择课表校区'), findsOneWidget);
+    for (final label in ['湖光校区', '海滨校区', '阳江校区']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    await tester.tap(find.text('阳江校区'));
+    await tester.pumpAndSettle();
+    expect(find.text('选择课表校区'), findsNothing);
+    await tester.tap(find.text('合成课程'));
+    await tester.pumpAndSettle();
+    expect(find.text('星期二 第3-4节，10:20-12:00'), findsOneWidget);
   });
 
   test('阳江编号明确的非慎思楼 3–4 节课程，有效时间为 10:10–11:40 并保留原排课字段', () async {
