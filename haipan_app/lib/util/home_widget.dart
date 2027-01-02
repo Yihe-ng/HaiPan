@@ -87,13 +87,16 @@ class HomeWidgetSync {
             () => colorIndex.length % InkCourseTints.light.length,
           );
         }
-        courses = <Map<String, Object>>[
-          for (final c in timetable.courses)
-            if (c.isScheduled)
-              {
+        courses = <Map<String, Object>>[];
+        for (final c in timetable.courses) {
+          if (!c.isScheduled) continue;
+          final time = c.effectiveTime;
+          courses.add({
                 'w': c.weekday,
                 's': c.startSection,
                 'e': c.endSection,
+                'sm': time?.startMinutes ?? -1,
+                'em': time?.endMinutes ?? -1,
                 'n': c.kcmc,
                 'r': c.room,
                 'ws': c.weeks.toList()..sort(),
@@ -102,8 +105,8 @@ class HomeWidgetSync {
                     .toARGB32(),
                 'cd': InkCourseTints.dark[colorIndex[c.kcmc] ?? 0].$2
                     .toARGB32(),
-              },
-        ];
+          });
+        }
       } else {
         courses = fallbackCourses;
       }
