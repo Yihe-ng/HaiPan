@@ -35,7 +35,7 @@ Map<int, SectionTime>? parseGdouSectionSchedule(Object? data) {
     if (times.containsKey(section)) continue;
     final start = _minutes(row['qssj']);
     var end = _minutes(row['jssj']);
-    if (section == 4 && start == 665 && end == 715) end = 710;
+    if (section == 4 && start == 665 && end == 715) end = 709;
     if (start == null || end == null || end <= start) return null;
     times[section] = SectionTime(section, start, end);
   }
