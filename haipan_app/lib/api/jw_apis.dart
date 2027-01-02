@@ -3,9 +3,13 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../gdou/gdou_campus.dart';
+import '../gdou/gdou_timetable_adapter.dart';
+import '../gdou/gdou_section_schedule.dart';
 import '../models/models.dart';
 import '../util/app_log.dart';
 import '../util/local_cache.dart';
+import '../util/section_times.dart';
 import '../util/term_utils.dart';
 import 'jw_client.dart';
 import 'jw_endpoints.dart';
@@ -21,7 +25,11 @@ class TimetableApi {
   final Map<String, DateTime> _calAt = {};
   static const Duration _calTtl = Duration(minutes: 10);
 
-  Future<Timetable> fetch(Term term) async {
+  Future<Timetable> fetch(
+    Term term, {
+    GdouCampus? selectedCampus,
+    bool includeSectionTimes = true,
+  }) async {
     final resp = await client.postData(JwPaths.timetable, {
       'xnm': term.xnm,
       'xqm': term.xqm,
@@ -41,10 +49,51 @@ class TimetableApi {
       }
       throw Exception('课表数据格式异常');
     }
-    final kbList = (data['kbList'] as List? ?? [])
-        .map((e) => CourseEntry.fromKb(Map<String, dynamic>.from(e)))
-        .where((c) => c.kcmc.isNotEmpty)
-        .toList();
+    final rawCourses = data['kbList'] as List? ?? const [];
+    final parsed = GdouTimetableAdapter.parseKbList(rawCourses);
+    if (includeSectionTimes &&
+        rawCourses.isNotEmpty &&
+        parsed.isEmpty &&
+        (data['sjkList'] as List? ?? const []).isEmpty) {
+      throw const FormatException('教务课表中没有可解析的排课记录');
+    }
+    final campuses = [for (final row in parsed) ?row.course.campus];
+    final detected = GdouTimetableAdapter.mostFrequent(campuses);
+    final hasScheduled = parsed.isNotEmpty;
+    final manual = detected == null && hasScheduled ? selectedCampus : null;
+    final campus = detected ?? manual;
+    final schedules = includeSectionTimes
+        ? Map.fromEntries(
+            await Future.wait([
+              for (final current in {...campuses, ?manual})
+                _fetchSectionTimes(
+                  term,
+                  GdouTimetableAdapter.mostFrequent([
+                        for (final row in parsed)
+                          if (row.course.campus == current &&
+                              (row.raw['xqh_id']?.toString().trim() ?? '')
+                                  .isNotEmpty)
+                            row.raw['xqh_id'].toString().trim(),
+                      ]) ??
+                      '',
+                  current,
+                ).then(
+                  (times) =>
+                      MapEntry(current, {...gdouPreset(current), ...times}),
+                ),
+            ]),
+          )
+        : <GdouCampus, Map<int, SectionTime>>{};
+    final kbList = parsed.map((row) {
+      final course = row.course.campus == null
+          ? GdouTimetableAdapter.applyCampus(row.course, campus)
+          : row.course;
+      final times = schedules[course.campus];
+      return course.copyWith(
+        baseStartMinutes: times?[course.startSection]?.startMinutes,
+        baseEndMinutes: times?[course.endSection]?.endMinutes,
+      );
+    }).toList();
     final sjkList = (data['sjkList'] as List? ?? [])
         .map((e) => CourseEntry.fromSjk(Map<String, dynamic>.from(e)))
         .where((c) => c.kcmc.isNotEmpty)
@@ -59,10 +108,79 @@ class TimetableApi {
     }
     return Timetable(
       courses: kbList,
+      baseTimes: schedules[campus] ?? const {},
+      needsCampusSelection: hasScheduled && campus == null,
+      selectedCampus: manual,
       sjk: sjkList,
       student: student,
       maxSection: maxSection,
     );
+  }
+
+  Future<Timetable> selectCampus(
+    Term term,
+    Timetable timetable,
+    GdouCampus campus,
+  ) async {
+    final times = {
+      ...gdouPreset(campus),
+      ...await _fetchSectionTimes(term, '', campus),
+    };
+    return Timetable(
+      courses: [
+        for (final course in timetable.courses)
+          GdouTimetableAdapter.applyCampus(course, campus).copyWith(
+            baseStartMinutes: times[course.startSection]?.startMinutes,
+            baseEndMinutes: times[course.endSection]?.endMinutes,
+          ),
+      ],
+      sjk: timetable.sjk,
+      student: timetable.student,
+      maxSection: timetable.maxSection,
+      baseTimes: times,
+      selectedCampus: campus,
+    );
+  }
+
+  Future<Map<int, SectionTime>> _fetchSectionTimes(
+    Term term,
+    String campusId,
+    GdouCampus campus,
+  ) async {
+    final cacheKey =
+        'cache_section_times_${term.xnm}_${term.xqm}_${campus.name}';
+    Future<Map<int, SectionTime>> cached() async =>
+        SectionTimes.decodeOverrides(await LocalCache.read(cacheKey));
+    final requireId = campus == GdouCampus.yangjiang;
+    if (requireId && campusId.isEmpty) return cached();
+    final ids = {campusId, if (!requireId) ''};
+    final stopwatch = Stopwatch()..start();
+    for (final id in ids) {
+      final remaining = const Duration(seconds: 15) - stopwatch.elapsed;
+      if (remaining.inMilliseconds <= 0) break;
+      try {
+        final response = await client
+            .postData(
+              '${JwPaths.sectionTimes}?gnmkdm=${JwGnmkdm.timetable}',
+              {'xnm': term.xnm, 'xqm': term.xqm, 'xqh_id': id},
+              referer: jwPageReferer(JwPaths.timetablePage, JwGnmkdm.timetable),
+              sessionExpiryOn910: false,
+            )
+            .timeout(remaining);
+        if (response.statusCode != 200) continue;
+        final times = parseGdouSectionSchedule(tryDecode(response.data));
+        if (times == null || (requireId && times.length < 10)) continue;
+        try {
+          await LocalCache.write(cacheKey, SectionTimes.encodeOverrides(times));
+        } catch (e) {
+          AppLog.w('广海', '作息缓存写入失败：${AppLog.brief(e)}');
+        }
+        return times;
+      } catch (_) {
+        // 只在允许的校区重试，全部失败后使用最近有效表。
+      }
+    }
+    return cached();
   }
 
   /// 校历 / 周次：POST /kbcx/xskbcxZccx_cxZcByXnxq.html?gnmkdm=N2154

@@ -49,4 +49,29 @@ void main() {
     expect(p.getKeys(), isNot(contains('jw.username')));
     expect(p.getString('settings_keep'), 'keep');
   });
+
+  test('清理课表缓存同时清除校区作息缓存，清理学业缓存不影响它们', () async {
+    SharedPreferences.setMockInitialValues({
+      'cache_timetable_2025_3': 'timetable',
+      'cache_ts_cache_timetable_2025_3': 1,
+      'cache_section_times_2025_3_huguang': '1=08:10-08:55',
+      'cache_ts_cache_section_times_2025_3_huguang': 1,
+      'cache_grade_2025_3': 'grade',
+    });
+    final p = await SharedPreferences.getInstance();
+
+    await AccountDataCleaner.clearAcademicCache();
+    expect(p.getKeys(), isNot(contains('cache_grade_2025_3')));
+    expect(p.getString('cache_timetable_2025_3'), 'timetable');
+    expect(p.getString('cache_section_times_2025_3_huguang'), '1=08:10-08:55');
+
+    await AccountDataCleaner.clearTimetableCache();
+    expect(p.getKeys(), isNot(contains('cache_timetable_2025_3')));
+    expect(p.getKeys(), isNot(contains('cache_ts_cache_timetable_2025_3')));
+    expect(p.getKeys(), isNot(contains('cache_section_times_2025_3_huguang')));
+    expect(
+      p.getKeys(),
+      isNot(contains('cache_ts_cache_section_times_2025_3_huguang')),
+    );
+  });
 }

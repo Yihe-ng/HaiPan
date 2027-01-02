@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../gdou/gdou_campus.dart';
+import '../util/section_times.dart';
 import '../util/term_utils.dart';
 
 /// ---------------- 学籍信息（课表接口 xsxx + 成绩接口补充）----------------
@@ -72,6 +74,30 @@ class StudentInfo {
 }
 
 /// ---------------- 课表 ----------------
+/// 每门课的有效起止时间（距 00:00 的分钟数）。
+class CourseTimeRange {
+  final int startMinutes;
+  final int endMinutes;
+
+  const CourseTimeRange(this.startMinutes, this.endMinutes);
+
+  String get startLabel => formatMinutes(startMinutes);
+  String get endLabel => formatMinutes(endMinutes);
+  String get label => '$startLabel-$endLabel';
+
+  @override
+  bool operator ==(Object other) =>
+      other is CourseTimeRange &&
+      other.startMinutes == startMinutes &&
+      other.endMinutes == endMinutes;
+
+  @override
+  int get hashCode => Object.hash(startMinutes, endMinutes);
+
+  @override
+  String toString() => label;
+}
+
 class CourseEntry {
   final String kcmc; // 课程名
   final String kch; // 课程代码
@@ -89,6 +115,18 @@ class CourseEntry {
   /// 自定义课程手动选的颜色序号（对应课表调色板）；-1 表示按课程名自动分配
   final int colorIndex;
 
+  /// 从教务原始记录识别出的校区；自定义课程与旧缓存可为 null。
+  final GdouCampus? campus;
+
+  /// 需要楼栋信息的校区（如阳江）保留的楼栋名。
+  final String building;
+
+  /// 场地特例给出的实际起止分钟数（优先于当前基础作息）。
+  final int? specialStartMinutes;
+  final int? specialEndMinutes;
+  final int? baseStartMinutes;
+  final int? baseEndMinutes;
+
   const CourseEntry({
     required this.kcmc,
     this.kch = '',
@@ -103,13 +141,94 @@ class CourseEntry {
     this.zcd = '',
     this.weeks = const {},
     this.colorIndex = -1,
+    this.campus,
+    this.building = '',
+    this.specialStartMinutes,
+    this.specialEndMinutes,
+    this.baseStartMinutes,
+    this.baseEndMinutes,
   });
 
   bool get isScheduled => weekday > 0 && startSection > 0;
 
-  factory CourseEntry.fromKb(Map<String, dynamic> json) {
-    final jcs = _s(json['jcs']);
-    final (start, end) = TermUtils.parseSections(jcs.isEmpty ? '1' : jcs);
+  /// 保留楼栋后的完整地点；未保留楼栋时即教室原文。
+  String get position {
+    if (building.isEmpty) return room;
+    if (room.isEmpty) return building;
+    if (room.contains(building)) return room;
+    return '$building $room';
+  }
+
+  // 第 11、12 节可能还没有作息，已有的起点仍可用于上课提醒。
+  int? get effectiveStartMinutes => !isScheduled
+      ? null
+      : specialStartMinutes ??
+            SectionTimes.manual[startSection]?.startMinutes ??
+            baseStartMinutes ??
+            SectionTimes.startMinutesOf(startSection);
+
+  int? get effectiveEndMinutes => !isScheduled
+      ? null
+      : specialEndMinutes ??
+            SectionTimes.manual[endSection]?.endMinutes ??
+            baseEndMinutes ??
+            SectionTimes.endMinutesOf(endSection);
+
+  CourseTimeRange? get effectiveTime {
+    final start = effectiveStartMinutes;
+    final end = effectiveEndMinutes;
+    if (start == null || end == null || start < 0 || end <= start) return null;
+    return CourseTimeRange(start, end);
+  }
+
+  CourseEntry copyWith({
+    String? kcmc,
+    String? kch,
+    String? kchId,
+    double? xf,
+    String? kclbmc,
+    String? teacher,
+    String? room,
+    int? weekday,
+    int? startSection,
+    int? endSection,
+    String? zcd,
+    Set<int>? weeks,
+    int? colorIndex,
+    GdouCampus? campus,
+    String? building,
+    int? specialStartMinutes,
+    int? specialEndMinutes,
+    int? baseStartMinutes,
+    int? baseEndMinutes,
+  }) => CourseEntry(
+    kcmc: kcmc ?? this.kcmc,
+    kch: kch ?? this.kch,
+    kchId: kchId ?? this.kchId,
+    xf: xf ?? this.xf,
+    kclbmc: kclbmc ?? this.kclbmc,
+    teacher: teacher ?? this.teacher,
+    room: room ?? this.room,
+    weekday: weekday ?? this.weekday,
+    startSection: startSection ?? this.startSection,
+    endSection: endSection ?? this.endSection,
+    zcd: zcd ?? this.zcd,
+    weeks: weeks ?? this.weeks,
+    colorIndex: colorIndex ?? this.colorIndex,
+    campus: campus ?? this.campus,
+    building: building ?? this.building,
+    specialStartMinutes: specialStartMinutes ?? this.specialStartMinutes,
+    specialEndMinutes: specialEndMinutes ?? this.specialEndMinutes,
+    baseStartMinutes: baseStartMinutes ?? this.baseStartMinutes,
+    baseEndMinutes: baseEndMinutes ?? this.baseEndMinutes,
+  );
+
+  factory CourseEntry.fromKb(
+    Map<String, dynamic> json, {
+    required (int, int) sections,
+    required Set<int> weeks,
+  }) {
+    final (start, end) = sections;
     return CourseEntry(
       kcmc: _s(json['kcmc']),
       // 课表行自带课程代码/学分/课程类别，可据此补全通识拓展统计
@@ -123,7 +242,7 @@ class CourseEntry {
       startSection: start,
       endSection: end,
       zcd: _s(json['zcd']),
-      weeks: TermUtils.parseWeeks(_s(json['zcd'])),
+      weeks: weeks,
     );
   }
 
@@ -158,7 +277,13 @@ class CourseEntry {
     'endSection': endSection,
     'zcd': zcd,
     'weeks': weeks.toList(),
+    if (baseStartMinutes != null) 'baseStartMinutes': baseStartMinutes,
+    if (baseEndMinutes != null) 'baseEndMinutes': baseEndMinutes,
     if (colorIndex >= 0) 'colorIndex': colorIndex,
+    if (campus != null) 'campus': campus!.name,
+    if (building.isNotEmpty) 'building': building,
+    if (specialStartMinutes != null) 'specialStartMinutes': specialStartMinutes,
+    if (specialEndMinutes != null) 'specialEndMinutes': specialEndMinutes,
   };
 
   factory CourseEntry.fromJson(Map<String, dynamic> json) => CourseEntry(
@@ -175,6 +300,12 @@ class CourseEntry {
     zcd: _s(json['zcd']),
     weeks: {...((json['weeks'] as List?)?.cast<int>() ?? const <int>[])},
     colorIndex: (json['colorIndex'] as num?)?.toInt() ?? -1,
+    campus: _parseCampus(json['campus']),
+    building: _s(json['building']),
+    baseStartMinutes: (json['baseStartMinutes'] as num?)?.toInt(),
+    baseEndMinutes: (json['baseEndMinutes'] as num?)?.toInt(),
+    specialStartMinutes: (json['specialStartMinutes'] as num?)?.toInt(),
+    specialEndMinutes: (json['specialEndMinutes'] as num?)?.toInt(),
   );
 }
 
@@ -183,12 +314,23 @@ class Timetable {
   final List<CourseEntry> sjk; // 实践课（无固定节次）
   final StudentInfo student;
   final int maxSection; // 最大节次（决定网格行数）
+  final Map<int, SectionTime> baseTimes;
+  final bool needsCampusSelection;
+  final GdouCampus? selectedCampus;
+
+  SectionTime? timeForSection(int section) =>
+      SectionTimes.manual[section] ??
+      baseTimes[section] ??
+      SectionTimes.of(section);
 
   const Timetable({
     required this.courses,
     required this.sjk,
     required this.student,
     this.maxSection = 12,
+    this.baseTimes = const {},
+    this.needsCampusSelection = false,
+    this.selectedCampus,
   });
 
   factory Timetable.fromJson(Map<String, dynamic> json) {
@@ -207,11 +349,18 @@ class Timetable {
       sjk: sjk,
       student: StudentInfo.fromJson(json['student'] as Map<String, dynamic>),
       maxSection: max,
+      baseTimes: SectionTimes.decodeOverrides(json['baseTimes'] as String?),
+      needsCampusSelection: json['needsCampusSelection'] == true,
+      selectedCampus: _parseCampus(json['selectedCampus']),
     );
   }
 
   Map<String, dynamic> toJson() => {
     'courses': courses.map((e) => e.toJson()).toList(),
+    if (baseTimes.isNotEmpty)
+      'baseTimes': SectionTimes.encodeOverrides(baseTimes),
+    if (needsCampusSelection) 'needsCampusSelection': true,
+    if (selectedCampus != null) 'selectedCampus': selectedCampus!.name,
     'sjk': sjk.map((e) => e.toJson()).toList(),
     'student': student.toJson(),
   };
@@ -663,6 +812,14 @@ String _s(dynamic v) {
   if (v == null) return '';
   if (v is String) return v.trim();
   return v.toString();
+}
+
+GdouCampus? _parseCampus(dynamic v) {
+  if (v is! String) return null;
+  for (final campus in GdouCampus.values) {
+    if (campus.name == v) return campus;
+  }
+  return null;
 }
 
 /// 通用：jqGrid / 普通接口响应统一转 Map/List

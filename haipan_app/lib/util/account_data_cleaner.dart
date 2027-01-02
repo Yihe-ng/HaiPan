@@ -41,12 +41,18 @@ class AccountDataCleaner {
   }
 
   /// 仅清课表缓存，下次进课表自动重新下载
-  static Future<void> clearTimetableCache() =>
-      LocalCache.removeWhere((k) => k.startsWith('cache_timetable_'));
+  static Future<void> clearTimetableCache() => LocalCache.removeWhere(
+    (k) =>
+        k.startsWith('cache_timetable_') ||
+        k.startsWith('cache_section_times_'),
+  );
 
   /// 仅清成绩/考试等学业缓存
   static Future<void> clearAcademicCache() => LocalCache.removeWhere(
-    (k) => k.startsWith('cache_') && !k.startsWith('cache_timetable_'),
+    (k) =>
+        k.startsWith('cache_') &&
+        !k.startsWith('cache_timetable_') &&
+        !k.startsWith('cache_section_times_'),
   );
 
   /// 仅清收藏教室
