@@ -24,6 +24,7 @@ env:
   # 聚焦红绿循环时只跑指定测试文件并跳过 APK；最终候选必须恢复全量。
   TEST_TARGET: "test/gdou_timetable_test.dart"
   BUILD_APK: "false"
+  NATIVE_TESTS: "false"
   # 基线已知 28 个文件未格式化；聚焦循环可仅记录不阻断，最终候选恢复 true。
   ENFORCE_FORMAT: "false"
   FORMAT_SHOW_FILES: "lib/providers/settings_provider.dart test/gdou_timetable_test.dart"
@@ -316,6 +317,14 @@ jobs:
           } | tee "$EVIDENCE_DIR/apk-metadata.log"
           echo "$code" > "$EVIDENCE_DIR/apk-metadata.exit"
           exit 0
+
+      - name: Verify native widget transitions
+        if: env.NATIVE_TESTS == 'true'
+        shell: bash
+        run: |
+          set -o pipefail
+          (cd haipan_app/android && ./gradlew :app:testDebugUnitTest --tests '*WidgetCourseTimesTest')             2>&1 | tee "$EVIDENCE_DIR/widget-native-test.log"
+          find haipan_app -path '*/test-results/testDebugUnitTest/TEST-*.xml'             -exec cp {} "$EVIDENCE_DIR/" \;
 
       - name: Publish summary and gate
         if: always()
