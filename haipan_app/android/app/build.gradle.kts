@@ -91,4 +91,5 @@ flutter {
 dependencies {
     // WebView 代理接管（校外通道）
     implementation("androidx.webkit:webkit:1.11.0")
+    testImplementation("junit:junit:4.13.2")
 }

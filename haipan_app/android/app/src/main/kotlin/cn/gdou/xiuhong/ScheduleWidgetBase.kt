@@ -165,8 +165,7 @@ abstract class ScheduleWidgetBase : AppWidgetProvider() {
         val nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
         // 已到下课时间的课程自动移除
         val courses = allCourses.filter { c ->
-            val end = courseEnd(c, times)
-            end == null || end > nowMin
+            !courseTimes(c, times).hasEnded(nowMin)
         }
         val exams = payload?.let { upcomingExams(it) } ?: emptyList()
 
@@ -174,9 +173,7 @@ abstract class ScheduleWidgetBase : AppWidgetProvider() {
         // 倒计时单独占一行（与 2×2 组件一致），不再挤在课程行右侧——
         // 否则倒计时从「距下课 59:59」涨到「1:00:00」时会把左侧教室地点挤成省略号。
         val ongoingIndex = courses.indexOfFirst { c ->
-            val s = courseStart(c, times) ?: return@indexOfFirst false
-            val e = courseEnd(c, times) ?: return@indexOfFirst false
-            nowMin >= s && nowMin < e
+            courseTimes(c, times).isOngoing(nowMin)
         }
         val ongoing = courses.getOrNull(ongoingIndex)
         val hasHead = ongoing != null
@@ -229,8 +226,8 @@ abstract class ScheduleWidgetBase : AppWidgetProvider() {
             val name = c.optString("n")
             views.setTextViewText(NAME_IDS[i], name)
 
-            val start = timeLabel(courseStart(c, times))
-            val end = timeLabel(courseEnd(c, times))
+            val start = timeLabel(courseTimes(c, times).start)
+            val end = timeLabel(courseTimes(c, times).end)
             val range = when {
                 start.isNotEmpty() && end.isNotEmpty() -> "$start–$end"
                 start.isNotEmpty() -> start
@@ -361,16 +358,13 @@ abstract class ScheduleWidgetBase : AppWidgetProvider() {
         val allCourses = payload?.let { coursesFor(it, weekday, weekLabel, times) } ?: emptyList()
         val nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
         val courses = allCourses.filter { c ->
-            val end = courseEnd(c, times)
-            end == null || end > nowMin
+            !courseTimes(c, times).hasEnded(nowMin)
         }
         val ongoingIndex = courses.indexOfFirst { c ->
-            val s = courseStart(c, times) ?: return@indexOfFirst false
-            val e = courseEnd(c, times) ?: return@indexOfFirst false
-            nowMin >= s && nowMin < e
+            courseTimes(c, times).isOngoing(nowMin)
         }
         val nextIndex = courses.indexOfFirst { c ->
-            val s = courseStart(c, times) ?: return@indexOfFirst false
+            val s = courseTimes(c, times).start ?: return@indexOfFirst false
             s > nowMin
         }
         scheduleNextRefresh(context, times, allCourses)
@@ -438,8 +432,8 @@ abstract class ScheduleWidgetBase : AppWidgetProvider() {
                 nameId, SP,
                 fitTextSize(name, nameSize, textAvail, 9.2f, fontScale)
             )
-            val start = timeLabel(courseStart(course, times))
-            val end = timeLabel(courseEnd(course, times))
+            val start = timeLabel(courseTimes(course, times).start)
+            val end = timeLabel(courseTimes(course, times).end)
             val range = when {
                 start.isNotEmpty() && end.isNotEmpty() -> "$start–$end"
                 start.isNotEmpty() -> start
@@ -763,7 +757,7 @@ abstract class ScheduleWidgetBase : AppWidgetProvider() {
             }
             out.add(o)
         }
-        out.sortWith(compareBy({ courseStart(it, times) ?: Int.MAX_VALUE }, { it.optInt("s") }))
+        out.sortWith(compareBy({ courseTimes(it, times).start ?: Int.MAX_VALUE }, { it.optInt("s") }))
         return out
     }
 
@@ -848,13 +842,13 @@ abstract class ScheduleWidgetBase : AppWidgetProvider() {
         return String.format("%02d:%02d", h, m)
     }
 
-    private fun courseStart(course: JSONObject, times: Map<Int, Pair<String, String>>): Int? =
-        if (course.has("sm")) course.optInt("sm", -1).takeIf { it in 0..1439 }
-        else minutesOf(times[course.optInt("s")]?.first)
-
-    private fun courseEnd(course: JSONObject, times: Map<Int, Pair<String, String>>): Int? =
-        if (course.has("em")) course.optInt("em", -1).takeIf { it in 0..1439 }
-        else minutesOf(times[course.optInt("e")]?.second)
+    private fun courseTimes(course: JSONObject, times: Map<Int, Pair<String, String>>) =
+        WidgetCourseTimes.fromSnapshot(
+            actualStart = if (course.has("sm")) course.optInt("sm", -1) else null,
+            actualEnd = if (course.has("em")) course.optInt("em", -1) else null,
+            sectionStart = minutesOf(times[course.optInt("s")]?.first),
+            sectionEnd = minutesOf(times[course.optInt("e")]?.second)
+        )
 
     private fun timeLabel(minutes: Int?): String =
         minutes?.let { "${(it / 60).toString().padStart(2, '0')}:${(it % 60).toString().padStart(2, '0')}" }
@@ -877,20 +871,20 @@ abstract class ScheduleWidgetBase : AppWidgetProvider() {
         nowMin: Int,
         viewId: Int = R.id.chrono_countdown
     ) {
-        val endMin = ongoing?.let { courseEnd(it, times) }
+
         val nowMs = nowMin * 60_000L +
             cal.get(Calendar.SECOND) * 1_000L +
             cal.get(Calendar.MILLISECOND)
-        val remainMs = if (endMin == null) 0L else endMin * 60_000L - nowMs
+        val minutes = ongoing?.let { courseTimes(it, times).remainingMinutes(nowMs) } ?: 0
         // 停掉可能仍在运行的 Chronometer，防止刷新后继续倒数穿过 0 变负数
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             views.setChronometer(viewId, SystemClock.elapsedRealtime(), "%s", false)
         }
-        if (remainMs <= 0L) {
+        if (minutes == 0) {
             views.setViewVisibility(viewId, View.GONE)
             return
         }
-        val minutes = ((remainMs + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
+
         views.setTextViewText(viewId, "距下课 $minutes 分钟")
         views.setViewVisibility(viewId, View.VISIBLE)
     }
@@ -908,9 +902,7 @@ abstract class ScheduleWidgetBase : AppWidgetProvider() {
         // 有正在上的课时，每分钟刷新一次下课倒计时；文本是静态的，不会出现负数
         val nowMin = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
         val hasOngoing = courses.any { c ->
-            val s = courseStart(c, times) ?: return@any false
-            val e = courseEnd(c, times) ?: return@any false
-            nowMin >= s && nowMin < e
+            courseTimes(c, times).isOngoing(nowMin)
         }
         if (hasOngoing) {
             val nextMinute = Calendar.getInstance().apply {
@@ -935,8 +927,8 @@ abstract class ScheduleWidgetBase : AppWidgetProvider() {
         }
 
         for (c in courses) {
-            consider(courseStart(c, times))
-            consider(courseEnd(c, times))
+            consider(courseTimes(c, times).start)
+            consider(courseTimes(c, times).end)
         }
         val midnight = Calendar.getInstance().apply {
             timeInMillis = now
