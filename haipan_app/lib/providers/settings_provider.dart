@@ -491,9 +491,21 @@ class SettingsController extends Notifier<AppSettings> {
   }
 
   /// 用户自定义各节上课 / 下课时间
-  Future<void> setSectionTimes(List<SectionTime> times) async {
-    final sorted = [...times]..sort((a, b) => a.section.compareTo(b.section));
-    final overrides = SectionTimes.diffFromBase(kDefaultSectionTimes, sorted);
+  Future<void> setSectionTimes(List<SectionTime> times) =>
+      _applySectionOverrides(SectionTimes.diffFromBase(kDefaultSectionTimes, times));
+
+  Future<void> editSectionTime(SectionTime time, SectionTime? automatic) {
+    final overrides = Map<int, SectionTime>.of(state.manualSectionTimes);
+    if (time.startMinutes == automatic?.startMinutes &&
+        time.endMinutes == automatic?.endMinutes) {
+      overrides.remove(time.section);
+    } else {
+      overrides[time.section] = time;
+    }
+    return _applySectionOverrides(overrides);
+  }
+
+  Future<void> _applySectionOverrides(Map<int, SectionTime> overrides) async {
     final effective = SectionTimes.overlay(kDefaultSectionTimes, overrides);
     SectionTimes.apply(effective, manual: overrides);
     state = state.copyWith(
