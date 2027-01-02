@@ -197,6 +197,35 @@ void main() {
     expect(timetable.courses.single.effectiveTime?.label, '08:25-09:10');
   });
 
+  testWidgets('作息设置恢复默认后显示教务基础时间', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'settings_section_times_manual': '1=08:30-09:15',
+    });
+    final client = _FixtureJwClient(
+      kbList: [_yangjiangCourse(xqmc: '湖光', xqhId: '', jcs: '1')],
+      sectionRows: [
+        {'jcmc': '1', 'qssj': '08:20', 'jssj': '09:05'},
+      ],
+    );
+    await client.ready;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: _overridesFor(client),
+        child: MaterialApp(theme: AppTheme.light, home: const SectionTimesPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('08:30'), findsOneWidget);
+    final reset = find.text('恢复默认作息');
+    await tester.ensureVisible(reset);
+    await tester.tap(reset);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('恢复'));
+    await tester.pumpAndSettle();
+    expect(find.text('08:20'), findsOneWidget);
+    expect(find.text('08:30'), findsNothing);
+  });
+
   test('阳江编号明确的非慎思楼 3–4 节课程，有效时间为 10:10–11:40 并保留原排课字段', () async {
     SharedPreferences.setMockInitialValues({});
     final client = _FixtureJwClient(kbList: [_yangjiangCourse()]);
