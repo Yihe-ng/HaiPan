@@ -208,9 +208,12 @@ void main() {
       ],
     );
     await client.ready;
+    final container = _containerWith(client);
+    await container.read(settingsProvider.notifier).load();
+    await container.read(timetableProvider.future);
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: _overridesFor(client),
+      UncontrolledProviderScope(
+        container: container,
         child: MaterialApp(theme: AppTheme.light, home: const SectionTimesPage()),
       ),
     );
@@ -218,6 +221,7 @@ void main() {
     expect(find.text('08:30'), findsOneWidget);
     final reset = find.text('恢复默认作息');
     await tester.ensureVisible(reset);
+    await tester.pumpAndSettle();
     await tester.tap(reset);
     await tester.pumpAndSettle();
     await tester.tap(find.text('恢复'));
