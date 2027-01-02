@@ -1389,7 +1389,7 @@ void main() {
     );
   });
 
-  test('教务周次与节次兼容参考合法格式并归一课程名', () async {
+  test('教务周次与节次兼容参考合法格式并保留学业匹配所需的原课名', () async {
     SharedPreferences.setMockInitialValues({});
     final cases = <(String, String, Set<int>)>[
       ('多段周次', '1-5周,8-16周', {1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15, 16}),
@@ -1430,10 +1430,25 @@ void main() {
     for (final c in cases) {
       expect(byName[c.$1]!.weeks, c.$3, reason: c.$1);
     }
-    final normalized = byName['合成通识课(网络课)']!;
-    expect(normalized.zcd, '3周,6-8周(双)');
-    expect(normalized.position, '慎思楼 A101(多)');
-    expect(normalized.effectiveTime?.label, '10:20-12:00');
+    final original = byName['（网络课）合成通识课']!;
+    expect(original.zcd, '3周,6-8周(双)');
+    expect(original.position, '慎思楼 A101(多)');
+    expect(original.effectiveTime?.label, '10:20-12:00');
+  });
+
+  test('刷新收到全部损坏的排课行时保留已有课表', () async {
+    SharedPreferences.setMockInitialValues({});
+    final client = _FixtureJwClient(kbList: [_yangjiangCourse()]);
+    await client.ready;
+    final container = _containerWith(client);
+    await container.read(timetableProvider.future);
+    client.kbList.single['jcs'] = '未知';
+    await expectLater(
+      container.read(timetableProvider.notifier).refresh(),
+      throwsA(isA<FormatException>()),
+    );
+    final saved = container.read(timetableProvider).requireValue;
+    expect(saved.courses.single.startSection, 3);
   });
 
   test('非法周次、节次和星期记录不进入有效课表', () async {
@@ -1448,6 +1463,8 @@ void main() {
         _yangjiangCourse(kcmc: '坏节次1', jcs: '1,3'),
         _yangjiangCourse(kcmc: '坏节次2', jcs: '1.5'),
         _yangjiangCourse(kcmc: '坏节次3', jcs: '4-3'),
+        _yangjiangCourse(zcd: '1-999999999999999999999周'),
+        _yangjiangCourse(jcs: '999999999999999999999'),
         _yangjiangCourse(kcmc: '坏星期', xqj: '1.5'),
       ],
     );

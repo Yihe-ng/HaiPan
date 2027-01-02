@@ -98,14 +98,14 @@ void main() {
     final next = DateTime(now.year, now.month, now.day + 1);
     TermUtils.semesterStartOverride = DateTime(now.year, now.month, now.day);
     await LessonNotifier.setSessionActive(true);
-    Timetable timetable(int start) => Timetable(
+    Timetable timetable(int start, [String building = '博学楼']) => Timetable(
       student: const StudentInfo(),
       sjk: const [],
       courses: [
         CourseEntry(
           kcmc: '错峰合成课',
           room: 'A302',
-          building: '博学楼',
+          building: building,
           weekday: next.weekday,
           startSection: 3,
           endSection: 4,
@@ -135,6 +135,30 @@ void main() {
     expect(
       (replaced.first as Map)['at'],
       DateTime(next.year, next.month, next.day, 10, 10).millisecondsSinceEpoch,
+    );
+    await LessonNotifier.scheduleLessons(timetable(620, '慎思楼'));
+    final moved = (sent.last.arguments as Map)['items'] as List;
+    expect((moved.first as Map)['body'], contains('慎思楼 A302'));
+
+    // 11、12 节默认留空，仍应按已知的第 10 节开始时间提醒。
+    await LessonNotifier.scheduleLessons(
+      Timetable(
+        student: const StudentInfo(),
+        sjk: const [],
+        courses: [
+          CourseEntry(
+            kcmc: '晚课',
+            weekday: next.weekday,
+            startSection: 10,
+            endSection: 11,
+          ),
+        ],
+      ),
+    );
+    final late = (sent.last.arguments as Map)['items'] as List;
+    expect(
+      (late.first as Map)['at'],
+      DateTime(next.year, next.month, next.day, 20, 15).millisecondsSinceEpoch,
     );
   });
 }
