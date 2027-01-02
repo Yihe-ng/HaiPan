@@ -35,12 +35,64 @@ class _FixtureTimetable extends TimetableNotifier {
   );
 }
 
+class _BoundaryTimetable extends TimetableNotifier {
+  @override
+  Future<Timetable> build() async => const Timetable(
+    student: StudentInfo(),
+    sjk: [],
+    baseTimes: {12: SectionTime(12, 1270, 1320)},
+    courses: [
+      CourseEntry(
+        kcmc: '首节课', weekday: 1, startSection: 1, endSection: 1,
+        specialStartMinutes: 480, specialEndMinutes: 535,
+      ),
+      CourseEntry(
+        kcmc: '末节课', weekday: 3, startSection: 12, endSection: 12,
+        specialStartMinutes: 1270, specialEndMinutes: 1330,
+      ),
+    ],
+  );
+}
+
 class _EmptyExams extends ExamsNotifier {
   @override
   Future<List<Exam>> build() async => [];
 }
 
 void main() {
+  testWidgets('首节提前和末节延后时仍在时间网格内', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    SectionTimes.reset();
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 1100);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          timetableProvider.overrideWith(_BoundaryTimetable.new),
+          examsProvider.overrideWith(_EmptyExams.new),
+          partnerSnapshotProvider.overrideWith((ref) => const Stream.empty()),
+        ],
+        child: MaterialApp(theme: AppTheme.light, home: const TimetablePage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Rect rowAround(String text) => tester.getRect(find.ancestor(
+      of: find.text(text),
+      matching: find.byWidgetPredicate((w) => w is SizedBox && w.height == 66),
+    ).first);
+    Rect cardAround(String text) => tester.getRect(find.ancestor(
+      of: find.text(text),
+      matching: find.byType(InkWell),
+    ).first);
+    expect(cardAround('首节课').top, greaterThanOrEqualTo(rowAround('08:10').top));
+    expect(cardAround('末节课').bottom, lessThanOrEqualTo(rowAround('22:00').bottom));
+
+    await tester.tap(find.text('末节课'));
+    await tester.pumpAndSettle();
+    expect(find.text('星期三 第12-12节，21:10-22:10'), findsOneWidget);
+  });
   testWidgets('合看保留 TA 课程并在同一时段清单显示我的实际作息', (tester) async {
     SharedPreferences.setMockInitialValues({});
     SectionTimes.reset();
