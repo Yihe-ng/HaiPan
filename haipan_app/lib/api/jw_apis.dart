@@ -51,7 +51,10 @@ class TimetableApi {
         .firstOrNull?.campus;
     final baseTimes = campus == null
         ? const <int, SectionTime>{}
-        : await _fetchSectionTimes(term, rawCourses, campus);
+        : {
+            ...gdouPreset(campus),
+            ...await _fetchSectionTimes(term, rawCourses, campus),
+          };
     final kbList = [
       for (final course in parsed)
         if (course.campus == campus)
@@ -103,7 +106,8 @@ class TimetableApi {
       ).timeout(const Duration(seconds: 15));
       if (response.statusCode == 200) {
         final times = parseGdouSectionSchedule(tryDecode(response.data));
-        if (times != null) {
+        if (times != null &&
+            (campus != GdouCampus.yangjiang || times.length >= 10)) {
           await LocalCache.write(cacheKey, SectionTimes.encodeOverrides(times));
           return times;
         }

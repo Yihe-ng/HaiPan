@@ -1,4 +1,19 @@
 import '../util/section_times.dart';
+import 'gdou_campus.dart';
+
+const _yangjiangOverrides = {
+  2: SectionTime(2, 9 * 60 + 5, 9 * 60 + 50),
+  3: SectionTime(3, 10 * 60 + 20, 11 * 60 + 5),
+  4: SectionTime(4, 11 * 60 + 15, 12 * 60),
+  7: SectionTime(7, 16 * 60 + 20, 17 * 60 + 5),
+  8: SectionTime(8, 17 * 60 + 10, 17 * 60 + 55),
+};
+
+Map<int, SectionTime> gdouPreset(GdouCampus campus) => {
+  for (final slot in kDefaultSectionTimes)
+    if (slot.isSet) slot.section: slot,
+  if (campus == GdouCampus.yangjiang) ..._yangjiangOverrides,
+};
 
 final _timePattern = RegExp(r'^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$');
 
