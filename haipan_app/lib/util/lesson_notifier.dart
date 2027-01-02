@@ -8,7 +8,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/models.dart';
 import 'app_log.dart';
 import 'local_cache.dart';
-import 'section_times.dart';
 import 'term_utils.dart';
 
 /// 本地系统通知：上课前 N 分钟 + 考试提醒（离线可用）。
@@ -87,12 +86,6 @@ class LessonNotifier {
     }
   }
 
-  /// 节次 → 上课时间 (时, 分)，按用户设置的作息表读取
-  static (int, int)? _sectionStart(int section) {
-    final t = SectionTimes.of(section);
-    if (t == null || !t.isSet) return null;
-    return (t.startMinutes ~/ 60, t.startMinutes % 60);
-  }
 
   static String _hhmm(int h, int m) =>
       '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
@@ -365,14 +358,15 @@ class LessonNotifier {
       for (final c in t.courses) {
         if (!c.isScheduled || c.weekday != date.weekday) continue;
         if (c.weeks.isNotEmpty && !c.weeks.contains(week)) continue;
-        final hm = _sectionStart(c.startSection);
-        if (hm == null) continue;
+        final time = c.effectiveTime;
+        if (time == null) continue;
+        final minutes = time.startMinutes;
         final fire = DateTime(
           date.year,
           date.month,
           date.day,
-          hm.$1,
-          hm.$2,
+          minutes ~/ 60,
+          minutes % 60,
         ).subtract(Duration(minutes: remindMinutes));
         if (!fire.isAfter(now)) continue;
         if (!seen.add(
@@ -385,7 +379,7 @@ class LessonNotifier {
           full = true;
           break;
         }
-        final start = _hhmm(hm.$1, hm.$2);
+        final start = time.startLabel;
         final room = c.room.trim();
         items.add({
           'id': id,
