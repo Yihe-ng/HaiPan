@@ -1,0 +1,69 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:jw_app/models/models.dart';
+import 'package:jw_app/providers/data_providers.dart';
+import 'package:jw_app/theme/app_theme.dart';
+import 'package:jw_app/ui/timetable/timetable_page.dart';
+import 'package:jw_app/util/section_times.dart';
+import 'package:jw_app/util/term_utils.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _FixtureTimetable extends TimetableNotifier {
+  @override
+  Future<Timetable> build() async => const Timetable(
+    student: StudentInfo(),
+    sjk: [],
+    courses: [
+      CourseEntry(kcmc: '普通课', weekday: 1, startSection: 3, endSection: 4),
+      CourseEntry(
+        kcmc: '错峰课',
+        weekday: 2,
+        startSection: 3,
+        endSection: 4,
+        specialStartMinutes: 610,
+        specialEndMinutes: 700,
+      ),
+    ],
+  );
+}
+
+class _EmptyExams extends ExamsNotifier {
+  @override
+  Future<List<Exam>> build() async => [];
+}
+
+void main() {
+  testWidgets('错峰卡片显示实际起止、调整上下边界并能打开详情', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    SectionTimes.reset();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          termProvider('timetable')
+              .overrideWith((ref) => const Term('2024', '12')),
+          timetableProvider.overrideWith(_FixtureTimetable.new),
+          examsProvider.overrideWith(_EmptyExams.new),
+          partnerSnapshotProvider.overrideWith((ref) => const Stream.empty()),
+        ],
+        child: MaterialApp(theme: AppTheme.light, home: const TimetablePage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final regular = find.text('普通课');
+    final special = find.text('错峰课');
+    Finder card(Finder title) =>
+        find.ancestor(of: title, matching: find.byType(InkWell)).first;
+    final regularRect = tester.getRect(card(regular));
+    final specialRect = tester.getRect(card(special));
+    expect(find.text('10:10-11:40'), findsOneWidget);
+    expect(find.text('10:15-11:50'), findsNothing);
+    expect(specialRect.top, lessThan(regularRect.top));
+    expect(specialRect.bottom, lessThan(regularRect.bottom));
+
+    await tester.tap(special);
+    await tester.pumpAndSettle();
+    expect(find.text('星期二 第3-4节，10:10-11:40'), findsOneWidget);
+  });
+}
