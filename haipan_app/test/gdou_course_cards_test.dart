@@ -17,7 +17,13 @@ class _FixtureTimetable extends TimetableNotifier {
     courses: [
       CourseEntry(kcmc: '普通课', weekday: 1, startSection: 3, endSection: 4),
       CourseEntry(
-        kcmc: '错峰课',
+        kcmc: '紧邻的上一门长课程',
+        weekday: 2,
+        startSection: 2,
+        endSection: 2,
+      ),
+      CourseEntry(
+        kcmc: '时间提前且名字较长的错峰课',
         weekday: 2,
         startSection: 3,
         endSection: 4,
@@ -35,6 +41,10 @@ class _EmptyExams extends ExamsNotifier {
 
 void main() {
   testWidgets('错峰卡片显示实际起止、调整上下边界并能打开详情', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 760);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     SharedPreferences.setMockInitialValues({});
     SectionTimes.reset();
     await tester.pumpWidget(
@@ -52,14 +62,23 @@ void main() {
     await tester.pumpAndSettle();
 
     final regular = find.text('普通课');
-    final special = find.text('错峰课');
+    final special = find.text('时间提前且名字较长的错峰课');
     Finder card(Finder title) =>
         find.ancestor(of: title, matching: find.byType(InkWell)).first;
     final regularRect = tester.getRect(card(regular));
     final specialRect = tester.getRect(card(special));
-    expect(find.text('10:10-11:40'), findsOneWidget);
+    for (final label in ['10:10', '11:40']) {
+      expect(
+        find.descendant(of: card(special), matching: find.text(label)),
+        findsOneWidget,
+      );
+    }
     expect(find.text('10:15-11:50'), findsNothing);
     expect(specialRect.top, lessThan(regularRect.top));
+    expect(
+      specialRect.top,
+      greaterThanOrEqualTo(tester.getRect(card(find.text('紧邻的上一门长课程'))).bottom),
+    );
     expect(specialRect.bottom, lessThan(regularRect.bottom));
 
     await tester.tap(special);
