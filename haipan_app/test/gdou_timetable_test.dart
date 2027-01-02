@@ -160,23 +160,31 @@ void main() {
   test('教务作息暂时返回空表时，刷新仍使用同校区最近有效时间', () async {
     SharedPreferences.setMockInitialValues({});
     final client = _FixtureJwClient(
-      kbList: [
-        _yangjiangCourse(xqmc: '湖光校区', xqhId: '', jcs: '1'),
-      ],
+      kbList: [_yangjiangCourse(xqmc: '湖光校区', xqhId: '', jcs: '1')],
       sectionRows: [
         {'jcmc': '1', 'qssj': '08:20', 'jssj': '09:05'},
       ],
     );
     final container = _containerWith(client);
     expect(
-      (await container.read(timetableProvider.future)).courses.single.effectiveTime?.label,
+      (await container.read(timetableProvider.future))
+          .courses
+          .single
+          .effectiveTime
+          ?.label,
       '08:20-09:05',
     );
 
     client.sectionRows = [];
     await container.read(timetableProvider.notifier).refresh();
     expect(
-      container.read(timetableProvider).requireValue.courses.single.effectiveTime?.label,
+      container
+          .read(timetableProvider)
+          .requireValue
+          .courses
+          .single
+          .effectiveTime
+          ?.label,
       '08:20-09:05',
     );
   });
@@ -310,10 +318,10 @@ void main() {
     final byName = {for (final c in timetable.courses) c.kcmc: c};
 
     expect(byName.keys, hasLength(4));
-    expect(byName['慎思楼课程']!.effectiveTime!.label, '10:15-11:50');
-    expect(byName['空地点课程']!.effectiveTime!.label, '10:15-11:50');
-    expect(byName['一二节课程']!.effectiveTime!.label, '08:10-09:45');
-    expect(byName['七八节课程']!.effectiveTime!.label, '16:30-18:05');
+    expect(byName['慎思楼课程']!.effectiveTime!.label, '10:20-12:00');
+    expect(byName['空地点课程']!.effectiveTime!.label, '10:20-12:00');
+    expect(byName['一二节课程']!.effectiveTime!.label, '08:10-09:50');
+    expect(byName['七八节课程']!.effectiveTime!.label, '16:20-17:55');
   });
 
   test('旧缓存可立即打开，并在后台刷新后补齐阳江有效时间', () async {
@@ -416,7 +424,7 @@ void main() {
     final imported = timetable.courses.firstWhere((c) => c.kcmc == '教务课程');
     final added = timetable.courses.firstWhere((c) => c.kcmc == '用户自定义课程');
     expect(imported.effectiveTime!.label, '10:10-11:40');
-    expect(added.effectiveTime!.label, '10:15-11:50');
+    expect(added.effectiveTime!.label, '10:20-12:00');
   });
 
   test('湖光与海滨指定楼栋和场地在 3–4 / 7–8 节命中特例，普通地点沿用基础表', () async {
@@ -813,7 +821,7 @@ void main() {
     final byName = {for (final c in timetable.courses) c.kcmc: c};
     expect(byName['阳江错峰']!.effectiveTime!.label, '10:10-11:40');
     expect(byName['普通课程']!.effectiveTime!.label, '10:20-11:50');
-    expect(byName['自定义课程']!.effectiveTime!.label, '10:20-11:50');
+    expect(byName['自定义课程']!.effectiveTime!.label, '10:20-12:00');
   });
 
   test('旧整表迁移只把显式差异视为手动覆写，只改其他设置或 11–12 留空不产生覆写', () async {
