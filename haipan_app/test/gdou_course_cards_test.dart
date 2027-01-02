@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jw_app/models/couple_models.dart';
 import 'package:jw_app/models/models.dart';
 import 'package:jw_app/providers/data_providers.dart';
 import 'package:jw_app/theme/app_theme.dart';
@@ -40,6 +41,35 @@ class _EmptyExams extends ExamsNotifier {
 }
 
 void main() {
+  testWidgets('合看保留 TA 课程并在同一时段清单显示我的实际作息', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    SectionTimes.reset();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          timetableProvider.overrideWith(_FixtureTimetable.new),
+          examsProvider.overrideWith(_EmptyExams.new),
+          partnerSnapshotProvider.overrideWith(
+            (ref) => Stream.value(const CouplePartner(courses: [
+              CoupleCourse(
+                name: 'TA 的课程',
+                weekday: 2,
+                startSection: 3,
+                endSection: 4,
+              ),
+            ])),
+          ),
+        ],
+        child: MaterialApp(theme: AppTheme.light, home: const TimetablePage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('时间提前且名字较长的错峰课'));
+    await tester.pumpAndSettle();
+    expect(find.text('同一时段，共 2 门'), findsOneWidget);
+    expect(find.text('TA 的课程'), findsWidgets);
+    expect(find.text('第3-4节，10:10-11:40，我'), findsOneWidget);
+  });
   testWidgets('错峰卡片显示实际起止、调整上下边界并能打开详情', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 760);
