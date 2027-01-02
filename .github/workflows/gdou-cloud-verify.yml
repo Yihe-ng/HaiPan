@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  TARGET_SHA: 0fc67008955bda3868497753a2729eb2988651d8
+  TARGET_SHA: d5638995d30fe442356c8dd76d26b3e34a4eaf48
   UPSTREAM_BASE_SHA: e3476a5eb32fa6ca1eb02eb376ccbbf88326fdf4
   EXPECTED_FLUTTER: "3.47.2"
   EXPECTED_DART: "3.13.2"
@@ -27,7 +27,7 @@ env:
   NATIVE_TESTS: "false"
   # 基线已知 28 个文件未格式化；聚焦循环可仅记录不阻断，最终候选恢复 true。
   ENFORCE_FORMAT: "false"
-  FORMAT_SHOW_FILES: "test/gdou_timetable_test.dart test/account_data_cleaner_test.dart lib/gdou/gdou_timetable_adapter.dart lib/util/account_data_cleaner.dart lib/providers/session_provider.dart"
+  FORMAT_SHOW_FILES: ""
 
 jobs:
   verify:
