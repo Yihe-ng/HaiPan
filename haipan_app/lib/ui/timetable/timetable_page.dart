@@ -1356,7 +1356,9 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                             Text(
                               [
                                 '第${l.start}-${l.end}节',
-                                _clockRange(l.start, l.end),
+                                l.mine == null
+                                    ? _clockRange(l.start, l.end)
+                                    : _courseTime(l.mine!),
                                 if (l.room.isNotEmpty) l.room,
                                 l.ta ? nick : '我',
                               ].where((e) => e.isNotEmpty).join('，'),
