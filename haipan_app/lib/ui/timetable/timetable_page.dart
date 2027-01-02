@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../design_system/design_system.dart';
+import '../../gdou/gdou_campus.dart';
 import '../../models/couple_models.dart';
 import '../../models/models.dart';
 import '../../providers/data_providers.dart';
@@ -55,12 +56,10 @@ String? _sectionEndTime(int section) {
 
 /// 课程起止时间文本，如 "08:10-09:45"（按所在大节区间）
 String _courseTime(CourseEntry c) {
-  final s = _sectionStartTime(c.startSection);
-  final e = _sectionEndTime(c.endSection);
-  if (s == null && e == null) return '';
-  if (s == null) return e!;
-  if (e == null) return s;
-  return '$s-$e';
+  final range = c.effectiveTime;
+  if (range != null) return range.label;
+  final known = c.effectiveStartMinutes ?? c.effectiveEndMinutes;
+  return known == null ? '' : formatMinutes(known);
 }
 
 class TimetablePage extends ConsumerStatefulWidget {
@@ -78,6 +77,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   DateTime? _appliedSemStart; // 已应用的开学日，用于在设置变更后重算周数/日期
   Term? _appliedTerm; // 已应用的学期，切换学期时复位周数
   bool _isCurrentTerm = true;
+  Term? _campusPromptTerm;
   int? _handledNotifyId; // 已消费的通知目标，避免重复弹详情
   DateTime? _lastViewSwitch; // 三态切换节流，避免快速点击产生残影
   /// 空白格「+」的位置：点一次空白格出现，再点加号进入添加
@@ -111,7 +111,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
           error: (e, _) => ref.read(sessionProvider).browsing
               ? const GuestEmptyView()
               : RetryLoadView(
-                  onRetry: () => ref.read(timetableProvider.notifier).refresh(),
+                  onRetry: _refreshTimetable,
                 ),
           data: (t) {
             // 首次、开学日变化或切换学期时重算「估算当前周」并复位显示周。
@@ -134,12 +134,55 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
             // 依据当天课程排定时课提醒（内部按天/周去重）；
             // 浏览历史学期时不排，否则会把旧课程按"本学期第 N 周"排出错误提醒
             if (_isCurrentTerm) LessonNotifier.scheduleLessons(t);
+            _offerCampusSelection(t, ttTerm);
             _maybeOpenNotify(t, notify);
             return _buildBody(t);
           },
         ),
       ),
     );
+  }
+
+  Future<void> _refreshTimetable() async {
+    _campusPromptTerm = null;
+    await ref.read(timetableProvider.notifier).refresh();
+  }
+
+  void _offerCampusSelection(Timetable timetable, Term term) {
+    if (_campusPromptTerm == term ||
+        !TickerMode.valuesOf(context).enabled ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        !timetable.needsCampusSelection) {
+      return;
+    }
+    _campusPromptTerm = term;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted ||
+          ModalRoute.of(context)?.isCurrent != true ||
+          ref.read(termProvider('timetable')) != term ||
+          ref.read(timetableProvider).valueOrNull?.needsCampusSelection != true) {
+        return;
+      }
+      final campus = await showDialog<GdouCampus>(
+        context: context,
+        builder: (dialogContext) => SimpleDialog(
+          title: const Text('选择课表校区'),
+          children: [
+            for (final campus in GdouCampus.values)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(dialogContext, campus),
+                child: Text(GdouCampusRules.label(campus)),
+              ),
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('取消'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || campus == null) return;
+      await ref.read(timetableProvider.notifier).selectCampus(term, campus);
+    });
   }
 
   Widget _buildBody(Timetable t) {
@@ -291,14 +334,20 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     if (target.id == _handledNotifyId) return;
     _handledNotifyId = target.id;
     CourseEntry? found;
+    var bestMatch = -1;
     for (final c in t.courses) {
       if (target.name.isNotEmpty && c.kcmc != target.name) continue;
       if (target.weekday > 0 && c.weekday != target.weekday) continue;
       if (target.startSection > 0 && c.startSection != target.startSection) {
         continue;
       }
+      final matchesWeek = target.week <= 0 || c.weeks.isEmpty ||
+          c.weeks.contains(target.week);
+      final matchesRoom = target.room.isEmpty || target.room.trim() == c.room.trim();
+      final score = (matchesWeek ? 2 : 0) + (matchesRoom ? 1 : 0);
+      if (score <= bestMatch) continue;
+      bestMatch = score;
       found = c;
-      break;
     }
     AppLog.d(
       '提醒诊断',
@@ -687,7 +736,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
             child: KeyedSubtree(
               key: gridKey,
               child: InkRefresh(
-                onRefresh: () => ref.read(timetableProvider.notifier).refresh(),
+                onRefresh: _refreshTimetable,
                 successMessage: '课表已刷新',
                 child: SingleChildScrollView(
                   primary: false,
@@ -828,9 +877,11 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                         SizedBox(
                           height: rowH,
                           // 未设置作息的节次不显示时间标签
-                          child: _sectionStartTime(s) == null
+                          child: t.timeForSection(s)?.isSet != true
                               ? null
-                              : Column(
+                              : FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     Text(
@@ -843,14 +894,14 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      _sectionStartTime(s)!,
+                                      t.timeForSection(s)!.startLabel,
                                       style: InkTextStyles.micro.copyWith(
                                         fontSize: 10.5,
                                         color: timeSoft,
                                       ),
                                     ),
                                     Text(
-                                      _sectionEndTime(s)!,
+                                      t.timeForSection(s)!.endLabel,
                                       style: InkTextStyles.micro.copyWith(
                                         fontSize: 10.5,
                                         color: timeSoft,
@@ -858,6 +909,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                                     ),
                                   ],
                                 ),
+                              ),
                         ),
                     ],
                   ),
@@ -950,6 +1002,8 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
             // 课程卡片：不切分色块；TA 课程在底层，我的课程在上层
             for (var d = 1; d <= 7; d++)
               ..._buildDayCards(
+                timetable: t,
+                sections: sections,
                 weekday: d,
                 mine: [
                   for (final c in courses)
@@ -977,6 +1031,8 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   /// 不再把课程切成上下两半：TA 课程先画在底层，我的课程叠在上层，
   /// 重叠部分由我的卡片自然遮住；我的卡片有 TA 同段时间课时加爱心标记。
   List<Widget> _buildDayCards({
+    required Timetable timetable,
+    required int sections,
     required int weekday,
     required List<CourseEntry> mine,
     required List<CoupleCourse> partner,
@@ -993,24 +1049,76 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     final width = dayW - 4;
     final out = <Widget>[];
 
-    Widget place(int start, int end, Widget child) => Positioned(
-      left: left,
-      top: (start - 1) * rowH + 2,
-      width: width,
-      height: (end - start + 1) * rowH - 4,
-      // 按「星期 + 节次」排一个小斜向的入场顺序，切换周次时整面卡片
-      // 带轻微回弹陆续落定，而不是整屏硬闪。
-      child: InkStaggerIn(
-        index: (weekday - 1) * 2 + start - 1,
-        enabled: animateCards,
-        child: child,
-      ),
-    );
+    CourseTimeRange? offsetTime(CourseEntry course) {
+      final actual = course.effectiveTime;
+      if (actual == null) return null;
+      final start = timetable.timeForSection(course.startSection);
+      final end = timetable.timeForSection(course.endSection);
+      if (actual.startMinutes == start?.startMinutes &&
+          actual.endMinutes == end?.endMinutes) {
+        return null;
+      }
+      return actual;
+    }
+
+    double offset(int minutes, SectionTime? slot, {required bool start}) {
+      if (slot == null || !slot.isSet) return 0;
+      final anchor = start ? slot.startMinutes : slot.endMinutes;
+      return ((minutes - anchor) * rowH / (slot.endMinutes - slot.startMinutes))
+          .clamp(-rowH / 4, rowH / 4)
+          .toDouble();
+    }
+
+    Widget place(int start, int end, Widget child, {CourseEntry? course}) {
+      final actual = course == null ? null : offsetTime(course);
+      final top = (start - 1) * rowH + 2;
+      final bottom = end * rowH - 2;
+      var startShift = 0.0;
+      var endShift = 0.0;
+      if (actual != null) {
+        startShift = offset(
+          actual.startMinutes,
+          timetable.timeForSection(start),
+          start: true,
+        );
+        endShift = offset(
+          actual.endMinutes,
+          timetable.timeForSection(end),
+          start: false,
+        );
+        if (start == 1 ||
+            mine.any((c) => c.endSection == start - 1) ||
+            partner.any((c) => c.endSection == start - 1)) {
+          if (startShift < -2) startShift = -2;
+        }
+        if (end == sections ||
+            mine.any((c) => c.startSection == end + 1) ||
+            partner.any((c) => c.startSection == end + 1)) {
+          if (endShift > 2) endShift = 2;
+        }
+      }
+      return Positioned(
+        left: left,
+        top: top + startShift,
+        width: width,
+        height: (bottom + endShift - top - startShift)
+            .clamp(44.0, double.infinity)
+            .toDouble(),
+        // 按「星期 + 节次」排一个小斜向的入场顺序，切换周次时整面卡片
+        // 带轻微回弹陆续落定，而不是整屏硬闪。
+        child: InkStaggerIn(
+          index: (weekday - 1) * 2 + start - 1,
+          enabled: animateCards,
+          child: child,
+        ),
+      );
+    }
 
     Widget mineCard(CourseEntry c, {bool heart = false, VoidCallback? onTap}) {
       return _CourseCard(
         title: c.kcmc,
-        room: c.room,
+        room: c.position,
+        actualTime: offsetTime(c)?.label,
         color: palette[colorMap[c.kcmc] ?? 0],
         heart: heart,
         onTap: onTap ?? () => _openCourse(c),
@@ -1032,7 +1140,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
 
     if (view == _TtView.mine) {
       for (final c in mine) {
-        out.add(place(c.startSection, c.endSection, mineCard(c)));
+        out.add(place(c.startSection, c.endSection, mineCard(c), course: c));
       }
       return out;
     }
@@ -1130,6 +1238,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
         place(
           c.startSection,
           c.endSection,
+          course: c,
           mineCard(
             c,
             heart: sameTime.isNotEmpty,
@@ -1245,7 +1354,9 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                             Text(
                               [
                                 '第${l.start}-${l.end}节',
-                                _clockRange(l.start, l.end),
+                                l.mine == null
+                                    ? _clockRange(l.start, l.end)
+                                    : _courseTime(l.mine!),
                                 if (l.room.isNotEmpty) l.room,
                                 l.ta ? nick : '我',
                               ].where((e) => e.isNotEmpty).join('，'),
@@ -1311,7 +1422,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                 Text(
                   [
                     if (c.teacher.isNotEmpty) c.teacher,
-                    if (c.room.isNotEmpty) c.room,
+                    if (c.position.isNotEmpty) c.position,
                     if (c.zcd.isNotEmpty) c.zcd,
                   ].join('，'),
                   style: context.tsCaption,
@@ -1494,6 +1605,7 @@ class _CourseCard extends StatelessWidget {
   final (Color, Color) color;
   final bool heart; // 双方都上的课程，标粉色爱心
   final String? badge; // 三门以上重叠时的 "+N"
+  final String? actualTime;
   final bool dim; // TA 快照过期时整体淡化
   final VoidCallback onTap;
 
@@ -1504,6 +1616,7 @@ class _CourseCard extends StatelessWidget {
     required this.onTap,
     this.heart = false,
     this.badge,
+    this.actualTime,
     this.dim = false,
   });
 
@@ -1520,9 +1633,21 @@ class _CourseCard extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, box) {
             // 带爱心时顶部多一行，单节卡片收紧为一行课名
-            final tight = box.maxHeight < (heart ? 80 : 54);
+            final narrow = box.maxWidth < 48;
+            final tight = box.maxHeight < (heart || narrow ? 80 : 54);
+            final compactTime = actualTime != null && box.maxHeight < 90;
+            final timeStyle = InkTextStyles.micro.copyWith(
+              fontSize: 9,
+              height: 1,
+              color: fg,
+            );
             return Padding(
-              padding: EdgeInsets.fromLTRB(6, tight ? 2 : 5, 5, tight ? 2 : 5),
+              padding: EdgeInsets.fromLTRB(
+                narrow ? 3 : 6,
+                tight ? 2 : 5,
+                narrow ? 3 : 5,
+                tight ? 2 : 5,
+              ),
               child: Stack(
                 children: [
                   Column(
@@ -1531,8 +1656,40 @@ class _CourseCard extends StatelessWidget {
                         ? MainAxisAlignment.center
                         : MainAxisAlignment.start,
                     children: [
+                      if (actualTime != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 2),
+                          child: narrow
+                              ? Semantics(
+                                  label: actualTime,
+                                  excludeSemantics: true,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      for (final label in actualTime!.split(
+                                        '-',
+                                      ))
+                                        FittedBox(
+                                          alignment: Alignment.centerLeft,
+                                          fit: BoxFit.scaleDown,
+                                          child: Text(
+                                            label,
+                                            style: timeStyle,
+                                            maxLines: 1,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                )
+                              : Text(
+                                  actualTime!,
+                                  maxLines: 2,
+                                  style: timeStyle,
+                                ),
+                        ),
                       // 爱心单独放顶部，不占课名排版宽度
-                      if (heart)
+                      if (heart && !compactTime)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 2),
                           child: Align(
@@ -1544,19 +1701,21 @@ class _CourseCard extends StatelessWidget {
                             ),
                           ),
                         ),
-                      Text(
-                        title,
-                        maxLines: tight ? 1 : 4,
-                        overflow: TextOverflow.ellipsis,
-                        style: InkTextStyles.micro.copyWith(
-                          fontSize: tight ? 10.5 : 11.5,
-                          height: 1.18,
-                          letterSpacing: -0.1,
-                          fontWeight: FontWeight.w600,
-                          color: fg,
+                      Flexible(
+                        child: Text(
+                          title,
+                          maxLines: tight || compactTime ? 1 : 4,
+                          overflow: TextOverflow.ellipsis,
+                          style: InkTextStyles.micro.copyWith(
+                            fontSize: tight ? 10.5 : 11.5,
+                            height: 1.18,
+                            letterSpacing: -0.1,
+                            fontWeight: FontWeight.w600,
+                            color: fg,
+                          ),
                         ),
                       ),
-                      if (!tight && room.isNotEmpty)
+                      if (!tight && !compactTime && room.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(top: 4),
                           child: Text(
@@ -1572,6 +1731,16 @@ class _CourseCard extends StatelessWidget {
                         ),
                     ],
                   ),
+                  if (heart && compactTime)
+                    const Positioned(
+                      right: 0,
+                      bottom: 0,
+                      child: Icon(
+                        Icons.favorite_rounded,
+                        size: 9,
+                        color: _taPink,
+                      ),
+                    ),
                   if (badge != null)
                     Positioned(
                       right: 0,
@@ -1627,7 +1796,7 @@ class _CourseLine {
 
   factory _CourseLine.mine(CourseEntry c) => _CourseLine(
     name: c.kcmc,
-    room: c.room,
+    room: c.position,
     start: c.startSection,
     end: c.endSection,
     ta: false,
@@ -1721,7 +1890,7 @@ void showCourseDetail(BuildContext context, CourseEntry course) {
                 '地点',
                 _sheetValueText(
                   context,
-                  course.room.isEmpty ? '—' : course.room,
+                  course.position.isEmpty ? '—' : course.position,
                 ),
               ),
               _courseSheetRow(
