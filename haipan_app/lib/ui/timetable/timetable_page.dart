@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../design_system/design_system.dart';
+import '../../gdou/gdou_campus.dart';
 import '../../models/couple_models.dart';
 import '../../models/models.dart';
 import '../../providers/data_providers.dart';
@@ -73,6 +74,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   DateTime? _appliedSemStart; // 已应用的开学日，用于在设置变更后重算周数/日期
   Term? _appliedTerm; // 已应用的学期，切换学期时复位周数
   bool _isCurrentTerm = true;
+  Term? _campusPromptTerm;
   int? _handledNotifyId; // 已消费的通知目标，避免重复弹详情
   DateTime? _lastViewSwitch; // 三态切换节流，避免快速点击产生残影
   /// 空白格「+」的位置：点一次空白格出现，再点加号进入添加
@@ -106,7 +108,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
           error: (e, _) => ref.read(sessionProvider).browsing
               ? const GuestEmptyView()
               : RetryLoadView(
-                  onRetry: () => ref.read(timetableProvider.notifier).refresh(),
+                  onRetry: _refreshTimetable,
                 ),
           data: (t) {
             // 首次、开学日变化或切换学期时重算「估算当前周」并复位显示周。
@@ -129,12 +131,60 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
             // 依据当天课程排定时课提醒（内部按天/周去重）；
             // 浏览历史学期时不排，否则会把旧课程按"本学期第 N 周"排出错误提醒
             if (_isCurrentTerm) LessonNotifier.scheduleLessons(t);
+            _offerCampusSelection(t, ttTerm);
             _maybeOpenNotify(t, notify);
             return _buildBody(t);
           },
         ),
       ),
     );
+  }
+
+  Future<void> _refreshTimetable() async {
+    _campusPromptTerm = null;
+    await ref.read(timetableProvider.notifier).refresh();
+  }
+
+  void _offerCampusSelection(Timetable timetable, Term term) {
+    if (_campusPromptTerm == term ||
+        !TickerMode.valuesOf(context).enabled ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    _campusPromptTerm = term;
+    if (!timetable.needsCampusSelection) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted ||
+          ModalRoute.of(context)?.isCurrent != true ||
+          ref.read(termProvider('timetable')) != term ||
+          ref.read(timetableProvider).valueOrNull?.needsCampusSelection != true) {
+        return;
+      }
+      const campuses = {
+        GdouCampus.huguang: '湖光校区',
+        GdouCampus.haibin: '海滨校区',
+        GdouCampus.yangjiang: '阳江校区',
+      };
+      final campus = await showDialog<GdouCampus>(
+        context: context,
+        builder: (dialogContext) => SimpleDialog(
+          title: const Text('选择课表校区'),
+          children: [
+            for (final entry in campuses.entries)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(dialogContext, entry.key),
+                child: Text(entry.value),
+              ),
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('取消'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || campus == null) return;
+      await ref.read(timetableProvider.notifier).selectCampus(term, campus);
+    });
   }
 
   Widget _buildBody(Timetable t) {
@@ -682,7 +732,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
             child: KeyedSubtree(
               key: gridKey,
               child: InkRefresh(
-                onRefresh: () => ref.read(timetableProvider.notifier).refresh(),
+                onRefresh: _refreshTimetable,
                 successMessage: '课表已刷新',
                 child: SingleChildScrollView(
                   primary: false,

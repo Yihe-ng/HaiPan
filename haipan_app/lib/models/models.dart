@@ -305,6 +305,8 @@ class Timetable {
   final StudentInfo student;
   final int maxSection; // 最大节次（决定网格行数）
   final Map<int, SectionTime> baseTimes;
+  final bool needsCampusSelection;
+  final GdouCampus? selectedCampus;
 
   SectionTime? timeForSection(int section) =>
       SectionTimes.manual[section] ?? baseTimes[section] ?? SectionTimes.of(section);
@@ -315,6 +317,8 @@ class Timetable {
     required this.student,
     this.maxSection = 12,
     this.baseTimes = const {},
+    this.needsCampusSelection = false,
+    this.selectedCampus,
   });
 
   factory Timetable.fromJson(Map<String, dynamic> json) {
@@ -334,12 +338,16 @@ class Timetable {
       student: StudentInfo.fromJson(json['student'] as Map<String, dynamic>),
       maxSection: max,
       baseTimes: SectionTimes.decodeOverrides(json['baseTimes'] as String?),
+      needsCampusSelection: json['needsCampusSelection'] == true,
+      selectedCampus: _parseCampus(json['selectedCampus']),
     );
   }
 
   Map<String, dynamic> toJson() => {
     'courses': courses.map((e) => e.toJson()).toList(),
     if (baseTimes.isNotEmpty) 'baseTimes': SectionTimes.encodeOverrides(baseTimes),
+    if (needsCampusSelection) 'needsCampusSelection': true,
+    if (selectedCampus != null) 'selectedCampus': selectedCampus!.name,
     'sjk': sjk.map((e) => e.toJson()).toList(),
     'student': student.toJson(),
   };
