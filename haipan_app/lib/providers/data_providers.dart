@@ -7,6 +7,7 @@ import '../api/couple_api.dart';
 import '../api/jw_apis.dart';
 import '../api/jw_client.dart';
 import '../api/usage_api.dart';
+import '../gdou/gdou_campus.dart';
 import '../models/couple_models.dart';
 import '../models/models.dart';
 import '../util/app_log.dart';
@@ -92,13 +93,13 @@ class CustomCoursesNotifier extends AsyncNotifier<List<CourseEntry>> {
 
 class TimetableNotifier extends AsyncNotifier<Timetable> {
   String? _key;
+  int _generation = 0;
 
   static String keyOf(Term term) => 'cache_timetable_${term.xnm}_${term.xqm}';
 
   /// 课表缓存结构版本：v2 起每行带课程代码/学分/课程类别（通识学分页依赖）。
-  /// 老缓存缺这些字段，标记未就绪时后台静默重拉一次，不阻塞首屏。
-  static const String _schemaKey = 'cache_timetable_schema';
-  static const String _schemaVersion = '2';
+  /// v4 起保留自动作息和校区选择。按学期记录，旧缓存仍可秒开。
+  static const String _schemaVersion = '4';
 
   /// 把手动添加的课程并进教务课表：课表页、今日课程、桌面小组件共用同一份数据
   Timetable _merge(Timetable t, List<CourseEntry> custom) {
@@ -108,7 +109,17 @@ class TimetableNotifier extends AsyncNotifier<Timetable> {
       if (c.endSection > maxSection) maxSection = c.endSection;
     }
     return Timetable(
-      courses: [...t.courses, ...custom],
+      courses: [
+        ...t.courses,
+        for (final course in custom)
+          course.copyWith(
+            baseStartMinutes: t.baseTimes[course.startSection]?.startMinutes,
+            baseEndMinutes: t.baseTimes[course.endSection]?.endMinutes,
+          ),
+      ],
+      baseTimes: t.baseTimes,
+      needsCampusSelection: t.needsCampusSelection,
+      selectedCampus: t.selectedCampus,
       sjk: t.sjk,
       student: t.student,
       maxSection: maxSection,
@@ -121,10 +132,12 @@ class TimetableNotifier extends AsyncNotifier<Timetable> {
       return DemoData.timetable();
     }
     final term = ref.watch(termProvider('timetable'));
-    // 订阅自定义课程：增删后自动重建，无需重新拉教务
-    final custom = await ref.watch(customCoursesProvider.future);
+    ref.onDispose(() => _generation++);
     final key = keyOf(term);
     _key = key;
+    final generation = ++_generation;
+    // 订阅自定义课程：增删后自动重建，无需重新拉教务
+    final custom = await ref.watch(customCoursesProvider.future);
     final cached = await LocalCache.read(key);
     if (cached != null) {
       try {
@@ -133,7 +146,9 @@ class TimetableNotifier extends AsyncNotifier<Timetable> {
         );
         AppLog.d('缓存', '课表 ${term.shortLabel} 缓存秒开 ${t.courses.length} 门');
         // 老版本缓存缺课程代码/学分/课程类别，直接后台重拉一次
-        if (await LocalCache.read(_schemaKey) == _schemaVersion) {
+        final schema = await LocalCache.read('${key}_schema');
+        if (_generation != generation) return _merge(t, custom);
+        if (schema == _schemaVersion) {
           unawaited(_refreshIfStale(term, key));
         } else {
           unawaited(_silentRefresh(term, key));
@@ -143,14 +158,21 @@ class TimetableNotifier extends AsyncNotifier<Timetable> {
         // 缓存损坏则走在线
       }
     }
-    return _merge(await _fetch(term, key), custom);
+    return _merge(await _fetch(term, key, generation: generation), custom);
   }
 
-  Future<Timetable> _fetch(Term term, String key) async {
+  Future<Timetable> _fetch(
+    Term term,
+    String key, {
+    required int generation,
+  }) async {
     final sw = Stopwatch()..start();
     final Timetable t;
     try {
-      t = await ref.read(timetableApiProvider).fetch(term);
+      final selected = (await _readCachedTimetable(key))?.selectedCampus;
+      t = await ref
+          .read(timetableApiProvider)
+          .fetch(term, selectedCampus: selected);
     } catch (e) {
       AppLog.feature(
         '课表加载',
@@ -160,8 +182,13 @@ class TimetableNotifier extends AsyncNotifier<Timetable> {
       );
       rethrow;
     }
+    if (_key != key || _generation != generation) {
+      return t;
+    }
     await LocalCache.write(key, jsonEncode(t.toJson()));
-    await LocalCache.write(_schemaKey, _schemaVersion);
+    if (_generation != generation) return t;
+    await LocalCache.write('${key}_schema', _schemaVersion);
+    if (_generation != generation) return t;
     AppLog.feature(
       '课表加载',
       ok: true,
@@ -173,6 +200,42 @@ class TimetableNotifier extends AsyncNotifier<Timetable> {
     // 开学日随课表一起校准（成功后落盘，之后离线也能算准当前周）
     unawaited(_syncCalendar(term));
     return t;
+  }
+
+  Future<Timetable?> _readCachedTimetable(String key) async {
+    try {
+      final raw = await LocalCache.read(key);
+      return raw == null ? null : Timetable.fromJson(jsonDecode(raw));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> selectCampus(Term term, GdouCampus campus) async {
+    final key = keyOf(term);
+    final generation = ++_generation;
+    final cached = await _readCachedTimetable(key);
+    if (_key != key ||
+        _generation != generation ||
+        cached?.needsCampusSelection != true) {
+      return;
+    }
+    final next = await ref
+        .read(timetableApiProvider)
+        .selectCampus(term, cached!, campus);
+    if (_key != key || _generation != generation) return;
+    final latest = await _readCachedTimetable(key);
+    if (_key != key ||
+        _generation != generation ||
+        latest?.needsCampusSelection != true) {
+      return;
+    }
+    await LocalCache.write(key, jsonEncode(next.toJson()));
+    if (_key != key || _generation != generation) return;
+    _generation++;
+    final custom =
+        ref.read(customCoursesProvider).valueOrNull ?? const <CourseEntry>[];
+    state = AsyncValue.data(_merge(next, custom));
   }
 
   /// 拉取教务校历，取第 1 周日期作为开学日；失败静默，保留原估算值。
@@ -191,11 +254,16 @@ class TimetableNotifier extends AsyncNotifier<Timetable> {
   /// 后台静默刷新：成功才替换页面数据，失败保留缓存
   Future<void> _silentRefresh(Term term, String key) async {
     try {
+      final generation = _generation;
       // 自动刷新走闸门，避免与其它页面的自动刷新同时抢占公网通道
-      final t = await RefreshGate.instance.run(() => _fetch(term, key));
+      final t = await RefreshGate.instance.run(
+        () => _fetch(term, key, generation: generation),
+      );
       final custom =
           ref.read(customCoursesProvider).valueOrNull ?? const <CourseEntry>[];
-      if (_key == key) state = AsyncValue.data(_merge(t, custom));
+      if (_key == key && _generation == generation) {
+        state = AsyncValue.data(_merge(t, custom));
+      }
     } catch (e) {
       // 后台刷新失败有本地缓存兜底，用户看到的是旧数据，不算错误
       AppLog.w('课表', '${term.shortLabel} 后台刷新失败：${AppLog.brief(e)}');
@@ -217,13 +285,18 @@ class TimetableNotifier extends AsyncNotifier<Timetable> {
     final term = ref.read(termProvider('timetable'));
     final key = keyOf(term);
     _key = key;
+    final generation = ++_generation;
     try {
-      final t = await _fetch(term, key);
+      final t = await _fetch(term, key, generation: generation);
       final custom =
           ref.read(customCoursesProvider).valueOrNull ?? const <CourseEntry>[];
-      state = AsyncValue.data(_merge(t, custom));
+      if (_key == key && _generation == generation) {
+        state = AsyncValue.data(_merge(t, custom));
+      }
     } catch (e, st) {
-      if (state.value == null) state = AsyncValue.error(e, st);
+      if (_key == key && _generation == generation && state.value == null) {
+        state = AsyncValue.error(e, st);
+      }
       rethrow;
     }
   }
@@ -1034,7 +1107,10 @@ final partnerSnapshotProvider = StreamProvider<CouplePartner>((ref) async* {
 int _widgetExamRetryLeft = 2;
 
 final homeWidgetSyncProvider = Provider<void>((ref) {
-  final timetable = ref.watch(timetableProvider).valueOrNull;
+  ref.watch(settingsProvider.select((s) => s.manualSectionTimes));
+  // 历史学期的课表不能和本周日期一起写进桌面快照。
+  final current = ref.watch(termProvider('timetable')) == TermUtils.currentTerm();
+  final timetable = current ? ref.watch(timetableProvider).asData?.value : null;
   final examsState = ref.watch(examsProvider);
   final exams = examsState.valueOrNull;
   if (exams != null) {
