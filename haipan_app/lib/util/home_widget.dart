@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -43,7 +44,7 @@ class HomeWidgetSync {
   }
 
   static Future<void> update({Timetable? timetable, List<Exam>? exams}) async {
-    if (!Platform.isAndroid) return;
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     if (timetable == null && exams == null) return;
     try {
       final now = DateTime.now();
