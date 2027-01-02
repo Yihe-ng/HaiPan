@@ -47,23 +47,34 @@ class TimetableApi {
     }
     final rawCourses = data['kbList'] as List? ?? const [];
     final parsed = GdouTimetableAdapter.parseKbList(rawCourses);
-    final campus = parsed.where((c) => c.isScheduled && c.campus != null)
-        .firstOrNull?.campus;
-    final baseTimes = campus == null
-        ? const <int, SectionTime>{}
-        : {
-            ...gdouPreset(campus),
-            ...await _fetchSectionTimes(term, rawCourses, campus),
-          };
-    final kbList = [
-      for (final course in parsed)
-        if (course.campus == campus)
-          course.copyWith(
-            baseStartMinutes: baseTimes[course.startSection]?.startMinutes,
-            baseEndMinutes: baseTimes[course.endSection]?.endMinutes,
-          )
-        else course,
+    final campuses = [
+      for (final row in parsed)
+        ?row.course.campus,
     ];
+    final campus = GdouTimetableAdapter.mostFrequent(campuses);
+    final schedules = Map.fromEntries(await Future.wait([
+      for (final current in campuses.toSet())
+        _fetchSectionTimes(
+          term,
+          GdouTimetableAdapter.mostFrequent([
+            for (final row in parsed)
+              if (row.course.campus == current &&
+                  (row.raw['xqh_id']?.toString().trim() ?? '').isNotEmpty)
+                row.raw['xqh_id'].toString().trim(),
+          ]) ?? '',
+          current,
+        ).then((times) => MapEntry(current, {...gdouPreset(current), ...times})),
+    ]));
+    final kbList = parsed.map((row) {
+      final course = row.course.campus == null && row.course.isScheduled
+          ? GdouTimetableAdapter.parseKb(row.raw, fallback: campus)
+          : row.course;
+      final times = schedules[course.campus];
+      return course.copyWith(
+        baseStartMinutes: times?[course.startSection]?.startMinutes,
+        baseEndMinutes: times?[course.endSection]?.endMinutes,
+      );
+    }).toList();
     final sjkList = (data['sjkList'] as List? ?? [])
         .map((e) => CourseEntry.fromSjk(Map<String, dynamic>.from(e)))
         .where((c) => c.kcmc.isNotEmpty)
@@ -78,7 +89,7 @@ class TimetableApi {
     }
     return Timetable(
       courses: kbList,
-      baseTimes: baseTimes,
+      baseTimes: schedules[campus] ?? const {},
       sjk: sjkList,
       student: student,
       maxSection: maxSection,
@@ -86,13 +97,8 @@ class TimetableApi {
   }
 
   Future<Map<int, SectionTime>> _fetchSectionTimes(
-    Term term, List<dynamic> rawCourses, GdouCampus campus,
+    Term term, String campusId, GdouCampus campus,
   ) async {
-    final campusId = rawCourses.whereType<Map<String, dynamic>>()
-        .where((row) => GdouCampusRules.detectFromKb(row) == campus)
-        .map((row) => "${row['xqh_id'] ?? ''}".trim())
-        .where((id) => id.isNotEmpty)
-        .firstOrNull ?? '';
     final cacheKey = 'cache_section_times_${term.xnm}_${term.xqm}_${campus.name}';
     Future<Map<int, SectionTime>> cached() async =>
         SectionTimes.decodeOverrides(await LocalCache.read(cacheKey));

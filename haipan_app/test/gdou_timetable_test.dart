@@ -42,6 +42,7 @@ class _FixtureJwClient extends JwClient {
     this.sjkList = const [],
     this.offline = false,
     this.sectionRows = const [],
+    this.sectionRowsById = const {},
   });
 
   final List<Map<String, dynamic>> kbList;
@@ -49,6 +50,7 @@ class _FixtureJwClient extends JwClient {
   final bool offline;
   List<Map<String, dynamic>> sectionRows;
   bool rejectExplicitCampusId = false;
+  final Map<String, List<Map<String, dynamic>>> sectionRowsById;
   final List<String> requests = [];
   Completer<void>? gate;
 
@@ -85,7 +87,9 @@ class _FixtureJwClient extends JwClient {
       return Response(
         requestOptions: options,
         statusCode: 200,
-        data: rejectExplicitCampusId && data['xqh_id'] != '' ? [] : sectionRows,
+        data: rejectExplicitCampusId && data['xqh_id'] != ''
+            ? []
+            : sectionRowsById[data['xqh_id']] ?? sectionRows,
       );
     }
     if (path.startsWith(JwPaths.calendar)) {
@@ -203,6 +207,36 @@ void main() {
     final container = _containerWith(client);
     final timetable = await container.read(timetableProvider.future);
     expect(timetable.courses.single.effectiveTime?.label, '08:25-09:10');
+  });
+
+  test('多数校区决定时间栏，少数校区保留自己的时间，未知课程使用默认', () async {
+    SharedPreferences.setMockInitialValues({});
+    final client = _FixtureJwClient(
+      kbList: [
+        _yangjiangCourse(kcmc: '阳江普通', jcs: '1', lh: '慎思楼'),
+        _yangjiangCourse(kcmc: '湖光甲', jcs: '1', xqmc: '湖光', xqhId: 'fixture-huguang'),
+        _yangjiangCourse(kcmc: '湖光乙', jcs: '1', xqmc: '湖光', xqhId: 'fixture-huguang'),
+        _yangjiangCourse(kcmc: '未知', jcs: '1', xqhId: ''),
+      ],
+      sectionRowsById: {
+        'fixture-huguang': [
+          {'jcmc': '1', 'qssj': '08:20', 'jssj': '09:05'},
+        ],
+      },
+    );
+
+    final container = _containerWith(client);
+    final timetable = await container.read(timetableProvider.future);
+    expect(timetable.timeForSection(1)?.startLabel, '08:20');
+    final times = {
+      for (final course in timetable.courses) course.kcmc: course.effectiveTime?.label,
+    };
+    expect(times, {
+      '阳江普通': '08:10-08:55',
+      '湖光甲': '08:20-09:05',
+      '湖光乙': '08:20-09:05',
+      '未知': '08:20-09:05',
+    });
   });
 
   test('阳江编号明确的非慎思楼 3–4 节课程，有效时间为 10:10–11:40 并保留原排课字段', () async {
