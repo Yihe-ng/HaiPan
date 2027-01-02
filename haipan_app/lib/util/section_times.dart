@@ -52,11 +52,18 @@ class SectionTimes {
 
   static List<SectionTime> get current => _current;
 
-  static void apply(List<SectionTime> times) {
+  static Map<int, SectionTime> _manual = const {};
+  static Map<int, SectionTime> get manual => _manual;
+
+  static void apply(
+    List<SectionTime> times, {
+    Map<int, SectionTime> manual = const {},
+  }) {
     _current = List.unmodifiable(times);
+    _manual = Map.unmodifiable(manual);
   }
 
-  static void reset() => _current = kDefaultSectionTimes;
+  static void reset() => apply(kDefaultSectionTimes);
 
   static SectionTime? of(int section) {
     for (final t in _current) {
@@ -112,6 +119,70 @@ class SectionTimes {
     final list = map.values.toList()
       ..sort((a, b) => a.section.compareTo(b.section));
     return list;
+  }
+
+  /// 仅编码用户显式修改的覆写：`3=10:20-11:05;5=...`。
+  static String encodeOverrides(Map<int, SectionTime> overrides) {
+    final sorted = overrides.values.toList()
+      ..sort((a, b) => a.section.compareTo(b.section));
+    return sorted
+        .map(
+          (t) => t.isSet
+              ? '${t.section}=${t.startLabel}-${t.endLabel}'
+              : '${t.section}=',
+        )
+        .join(';');
+  }
+
+  /// 读取手动覆写；空白或非法项不产生覆写意图。
+  static Map<int, SectionTime> decodeOverrides(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return const {};
+    final out = <int, SectionTime>{};
+    for (final token in raw.split(';')) {
+      final parts = token.split('=');
+      if (parts.length != 2) continue;
+      final section = int.tryParse(parts[0].trim());
+      if (section == null || section < 1 || section > 20) continue;
+      final value = parts[1].trim();
+      if (value.isEmpty) continue;
+      final range = value.split('-');
+      if (range.length != 2) continue;
+      final start = _parseHm(range[0]);
+      final end = _parseHm(range[1]);
+      if (start == null || end == null || end <= start) continue;
+      out[section] = SectionTime(section, start, end);
+    }
+    return out;
+  }
+
+  /// 自动基础表叠加手动覆写，得到当前有效作息表。
+  static List<SectionTime> overlay(
+    List<SectionTime> base,
+    Map<int, SectionTime> overrides,
+  ) {
+    final map = <int, SectionTime>{for (final t in base) t.section: t};
+    map.addAll(overrides);
+    final list = map.values.toList()
+      ..sort((a, b) => a.section.compareTo(b.section));
+    return list;
+  }
+
+  /// 旧版整表迁移：只把与基准明显不同的节次视为显式手动覆写。
+  static Map<int, SectionTime> diffFromBase(
+    List<SectionTime> base,
+    List<SectionTime> times,
+  ) {
+    final baseBySection = {for (final t in base) t.section: t};
+    final out = <int, SectionTime>{};
+    for (final t in times) {
+      final b = baseBySection[t.section];
+      if (b == null ||
+          b.startMinutes != t.startMinutes ||
+          b.endMinutes != t.endMinutes) {
+        out[t.section] = t;
+      }
+    }
+    return out;
   }
 
   static int? _parseHm(String v) {

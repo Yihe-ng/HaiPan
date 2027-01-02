@@ -30,6 +30,7 @@ class AppSettings {
   final int remindMinutes; // 上课提醒提前分钟数
   final int examRemindMinutes; // 考试提醒提前分钟数
   final List<SectionTime> sectionTimes; // 各节上课 / 下课时间
+  final Map<int, SectionTime> manualSectionTimes; // 用户显式手动覆写的节次
   final int partnerViewMode; // 首页课表视图：0 我 / 1 TA / 2 合看
   final int widgetOpacity; // 桌面小组件卡片不透明度 50~100（100 为实底）
   final int widgetRadius; // 桌面小组件圆角（dp）：14 小 / 26 标准 / 38 大
@@ -68,6 +69,7 @@ class AppSettings {
     this.remindMinutes = 10,
     this.examRemindMinutes = 30,
     this.sectionTimes = kDefaultSectionTimes,
+    this.manualSectionTimes = const {},
     this.partnerViewMode = 2,
     this.widgetOpacity = 100,
     this.widgetRadius = 26,
@@ -102,6 +104,7 @@ class AppSettings {
     int? remindMinutes,
     int? examRemindMinutes,
     List<SectionTime>? sectionTimes,
+    Map<int, SectionTime>? manualSectionTimes,
     int? partnerViewMode,
     int? widgetOpacity,
     int? widgetRadius,
@@ -134,6 +137,7 @@ class AppSettings {
     remindMinutes: remindMinutes ?? this.remindMinutes,
     examRemindMinutes: examRemindMinutes ?? this.examRemindMinutes,
     sectionTimes: sectionTimes ?? this.sectionTimes,
+    manualSectionTimes: manualSectionTimes ?? this.manualSectionTimes,
     partnerViewMode: partnerViewMode ?? this.partnerViewMode,
     widgetOpacity: widgetOpacity ?? this.widgetOpacity,
     widgetRadius: widgetRadius ?? this.widgetRadius,
@@ -171,6 +175,7 @@ class SettingsController extends Notifier<AppSettings> {
   static const _kRemindMin = 'settings_remind_min';
   static const _kExamMin = 'settings_exam_remind_min';
   static const _kSectionTimes = 'settings_section_times';
+  static const _kManualSectionTimes = 'settings_section_times_manual';
   static const _kPartnerView = 'settings_partner_view_mode';
   static const _kWidgetOpacity = 'settings_widget_opacity';
   static const _kWidgetRadius = 'settings_widget_radius';
@@ -217,6 +222,10 @@ class SettingsController extends Notifier<AppSettings> {
     await p.setInt(_kRemindMin, s.remindMinutes);
     await p.setInt(_kExamMin, s.examRemindMinutes);
     await p.setString(_kSectionTimes, SectionTimes.encode(s.sectionTimes));
+    await p.setString(
+      _kManualSectionTimes,
+      SectionTimes.encodeOverrides(s.manualSectionTimes),
+    );
     await p.setInt(_kPartnerView, s.partnerViewMode);
     await p.setInt(_kWidgetOpacity, s.widgetOpacity);
     await p.setInt(_kWidgetRadius, s.widgetRadius);
@@ -254,8 +263,17 @@ class SettingsController extends Notifier<AppSettings> {
         ? null
         : DateTime.tryParse(sem);
     TermUtils.semesterStartOverride = semesterStart;
-    final sectionTimes = SectionTimes.decode(p.getString(_kSectionTimes));
-    SectionTimes.apply(sectionTimes);
+    final manualOverrides = p.getKeys().contains(_kManualSectionTimes)
+        ? SectionTimes.decodeOverrides(p.getString(_kManualSectionTimes))
+        : SectionTimes.diffFromBase(
+            kDefaultSectionTimes,
+            SectionTimes.decode(p.getString(_kSectionTimes)),
+          );
+    final sectionTimes = SectionTimes.overlay(
+      kDefaultSectionTimes,
+      manualOverrides,
+    );
+    SectionTimes.apply(sectionTimes, manual: manualOverrides);
     // 背景图列表：过滤已被系统清理的文件，旧版单图字段迁移为首项
     final legacyImage = _localOnly(p.getString(_kBgImage) ?? '');
     final bgImages = _decodeBackgroundImages(
@@ -293,6 +311,7 @@ class SettingsController extends Notifier<AppSettings> {
       remindMinutes: p.getInt(_kRemindMin) ?? 10,
       examRemindMinutes: p.getInt(_kExamMin) ?? 30,
       sectionTimes: sectionTimes,
+      manualSectionTimes: Map.unmodifiable(manualOverrides),
       partnerViewMode: p.getInt(_kPartnerView) ?? 2,
       widgetOpacity: (p.getInt(_kWidgetOpacity) ?? 100).clamp(50, 100),
       widgetRadius: (p.getInt(_kWidgetRadius) ?? 26).clamp(14, 38),
@@ -472,10 +491,29 @@ class SettingsController extends Notifier<AppSettings> {
   }
 
   /// 用户自定义各节上课 / 下课时间
-  Future<void> setSectionTimes(List<SectionTime> times) async {
-    final list = [...times]..sort((a, b) => a.section.compareTo(b.section));
-    SectionTimes.apply(list);
-    state = state.copyWith(sectionTimes: List.unmodifiable(list));
+  Future<void> setSectionTimes(List<SectionTime> times) =>
+      _applySectionOverrides(
+        SectionTimes.diffFromBase(kDefaultSectionTimes, times),
+      );
+
+  Future<void> editSectionTime(SectionTime time, SectionTime? automatic) {
+    final overrides = Map<int, SectionTime>.of(state.manualSectionTimes);
+    if (time.startMinutes == automatic?.startMinutes &&
+        time.endMinutes == automatic?.endMinutes) {
+      overrides.remove(time.section);
+    } else {
+      overrides[time.section] = time;
+    }
+    return _applySectionOverrides(overrides);
+  }
+
+  Future<void> _applySectionOverrides(Map<int, SectionTime> overrides) async {
+    final effective = SectionTimes.overlay(kDefaultSectionTimes, overrides);
+    SectionTimes.apply(effective, manual: overrides);
+    state = state.copyWith(
+      sectionTimes: List.unmodifiable(effective),
+      manualSectionTimes: Map.unmodifiable(overrides),
+    );
     AppLog.d('设置', '课程时间已更新');
     await _persist(state);
     // 上课提醒按新时间重排，桌面小组件立即重绘
