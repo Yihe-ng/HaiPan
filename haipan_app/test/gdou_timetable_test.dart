@@ -390,6 +390,50 @@ void main() {
     expect(find.text('星期二 第3-4节，10:20-12:00'), findsOneWidget);
   });
 
+  for (final scenario in ['取消选择', '空课表', '部分校区未知']) {
+    testWidgets('$scenario时不重复弹出校区选择', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final client = _FixtureJwClient(
+        kbList: [
+          if (scenario != '空课表') _yangjiangCourse(xqhId: ''),
+          if (scenario == '部分校区未知')
+            _yangjiangCourse(kcmc: '已知课程', xqmc: '湖光', xqhId: ''),
+        ],
+      );
+      await client.ready;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ..._overridesFor(client),
+            termProvider('timetable')
+                .overrideWith((ref) => const Term('2024', '12')),
+            partnerSnapshotProvider.overrideWith((ref) => const Stream.empty()),
+            examsProvider.overrideWith(_FixtureExams.new),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: const TimetablePage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      if (scenario == '取消选择') {
+        expect(find.text('选择课表校区'), findsOneWidget);
+        await tester.tap(find.text('取消'));
+        await tester.pumpAndSettle();
+        expect(find.text('合成课程'), findsOneWidget);
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(TimetablePage)),
+        );
+        await container.read(timetableProvider.notifier).refresh();
+        await tester.pumpAndSettle();
+        expect(find.text('合成课程'), findsOneWidget);
+      }
+      expect(find.text('选择课表校区'), findsNothing);
+    });
+  }
+
   test('阳江编号明确的非慎思楼 3–4 节课程，有效时间为 10:10–11:40 并保留原排课字段', () async {
     SharedPreferences.setMockInitialValues({});
     final client = _FixtureJwClient(kbList: [_yangjiangCourse()]);
