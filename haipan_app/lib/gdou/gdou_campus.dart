@@ -1,3 +1,5 @@
+// GDOU rules adapted from ShiGuang's MIT-licensed adapter; see THIRD_PARTY_NOTICES.md.
+
 /// 广东海洋大学三校区与场地作息规则。
 enum GdouCampus { huguang, haibin, yangjiang }
 

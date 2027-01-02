@@ -1,3 +1,5 @@
+// GDOU course mapping adapted from ShiGuang's MIT-licensed adapter; see THIRD_PARTY_NOTICES.md.
+
 import '../models/models.dart';
 import 'gdou_campus.dart';
 

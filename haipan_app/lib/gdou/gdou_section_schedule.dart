@@ -1,3 +1,5 @@
+// GDOU dynamic schedule parsing adapted from ShiGuang's MIT-licensed adapter; see THIRD_PARTY_NOTICES.md.
+
 import '../util/section_times.dart';
 import 'gdou_campus.dart';
 
