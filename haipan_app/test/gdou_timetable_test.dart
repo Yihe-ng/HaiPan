@@ -81,7 +81,11 @@ class _FixtureJwClient extends JwClient {
       );
     }
     if (path == '/kbcx/xskbcx_cxRjc.html?gnmkdm=N2151') {
-      return Response(requestOptions: options, statusCode: 200, data: sectionRows);
+      return Response(
+        requestOptions: options,
+        statusCode: 200,
+        data: sectionRows,
+      );
     }
     if (path.startsWith(JwPaths.calendar)) {
       return Response(requestOptions: options, statusCode: 200, data: '[]');
@@ -143,9 +147,7 @@ void main() {
   test('湖光普通课程从教务作息读取实际时间', () async {
     SharedPreferences.setMockInitialValues({});
     final client = _FixtureJwClient(
-      kbList: [
-        _yangjiangCourse(xqmc: '湖光校区', xqhId: '', jcs: '1'),
-      ],
+      kbList: [_yangjiangCourse(xqmc: '湖光校区', xqhId: '', jcs: '1')],
       sectionRows: [
         {'jcmc': '1', 'qssj': '08:20:00', 'jssj': '09:05:00'},
       ],

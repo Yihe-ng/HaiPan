@@ -55,7 +55,10 @@ class SectionTimes {
   static Map<int, SectionTime> _manual = const {};
   static Map<int, SectionTime> get manual => _manual;
 
-  static void apply(List<SectionTime> times, {Map<int, SectionTime> manual = const {}}) {
+  static void apply(
+    List<SectionTime> times, {
+    Map<int, SectionTime> manual = const {},
+  }) {
     _current = List.unmodifiable(times);
     _manual = Map.unmodifiable(manual);
   }
