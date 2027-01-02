@@ -5,19 +5,46 @@ import 'gdou_campus.dart';
 class GdouTimetableAdapter {
   GdouTimetableAdapter._();
 
-  static List<CourseEntry> parseKbList(List<dynamic> rawList) {
-    final courses = <CourseEntry>[];
-    for (final raw in rawList) {
-      if (raw is! Map) continue;
-      final course = parseKb(Map<String, dynamic>.from(raw));
-      if (course.kcmc.isNotEmpty) courses.add(course);
+  /// 保留原始记录以提取候选校区编号。只有有效的排课记录参与计数。
+  static List<({Map<String, dynamic> raw, CourseEntry course})> parseKbList(
+    List<dynamic> rawList,
+  ) {
+    final courses = <({Map<String, dynamic> raw, CourseEntry course})>[];
+    for (final raw in rawList.whereType<Map<String, dynamic>>()) {
+      final course = parseKb(raw);
+      if (course.kcmc.trim().isNotEmpty) courses.add((raw: raw, course: course));
     }
     return courses;
   }
 
-  static CourseEntry parseKb(Map<String, dynamic> json) {
+  static bool isValid(CourseEntry course) =>
+      course.weekday >= 1 && course.weekday <= 7 &&
+      course.startSection >= 1 && course.endSection >= course.startSection &&
+      course.endSection <= 20 && course.weeks.isNotEmpty;
+
+  /// 平票取首先出现的有效记录，与拾光的稳定排序一致。
+  static T? mostFrequent<T>(Iterable<T> items) {
+    final counts = <T, int>{};
+    for (final item in items) {
+      counts.update(item, (count) => count + 1, ifAbsent: () => 1);
+    }
+    T? selected;
+    var highest = 0;
+    for (final entry in counts.entries) {
+      if (entry.value <= highest) continue;
+      selected = entry.key;
+      highest = entry.value;
+    }
+    return selected;
+  }
+
+  static CourseEntry parseKb(Map<String, dynamic> json, {GdouCampus? fallback}) {
     final base = CourseEntry.fromKb(json);
-    final campus = GdouCampusRules.detectFromKb(json);
+    final rawSections = json['jcs']?.toString() ?? '';
+    if (!RegExp(r'\d').hasMatch(rawSections) || !isValid(base)) {
+      return base.copyWith(startSection: 0, endSection: 0);
+    }
+    final campus = GdouCampusRules.detectFromKb(json) ?? fallback;
     final building = GdouCampusRules.useBuilding(campus)
         ? '${json['lh'] ?? ''}'.trim()
         : '';
