@@ -945,6 +945,8 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
             // 课程卡片：不切分色块；TA 课程在底层，我的课程在上层
             for (var d = 1; d <= 7; d++)
               ..._buildDayCards(
+                timetable: t,
+                sections: sections,
                 weekday: d,
                 mine: [
                   for (final c in courses)
@@ -972,6 +974,8 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   /// 不再把课程切成上下两半：TA 课程先画在底层，我的课程叠在上层，
   /// 重叠部分由我的卡片自然遮住；我的卡片有 TA 同段时间课时加爱心标记。
   List<Widget> _buildDayCards({
+    required Timetable timetable,
+    required int sections,
     required int weekday,
     required List<CourseEntry> mine,
     required List<CoupleCourse> partner,
@@ -988,11 +992,48 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     final width = dayW - 4;
     final out = <Widget>[];
 
-    Widget place(int start, int end, Widget child) => Positioned(
+    CourseTimeRange? offsetTime(CourseEntry course) {
+      final actual = course.effectiveTime;
+      if (actual == null) return null;
+      final start = timetable.timeForSection(course.startSection);
+      final end = timetable.timeForSection(course.endSection);
+      if (actual.startMinutes == start?.startMinutes &&
+          actual.endMinutes == end?.endMinutes) {
+        return null;
+      }
+      return actual;
+    }
+
+    double offset(int minutes, SectionTime? slot, {required bool start}) {
+      if (slot == null || !slot.isSet) return 0;
+      final anchor = start ? slot.startMinutes : slot.endMinutes;
+      return ((minutes - anchor) * rowH / (slot.endMinutes - slot.startMinutes))
+          .clamp(-rowH / 4, rowH / 4).toDouble();
+    }
+
+    Widget place(int start, int end, Widget child, {CourseEntry? course}) {
+      final actual = course == null ? null : offsetTime(course);
+      final top = (start - 1) * rowH + 2;
+      final bottom = end * rowH - 2;
+      var startShift = 0.0;
+      var endShift = 0.0;
+      if (actual != null) {
+        startShift = offset(actual.startMinutes, timetable.timeForSection(start), start: true);
+        endShift = offset(actual.endMinutes, timetable.timeForSection(end), start: false);
+        if (start == 1 || mine.any((c) => c.endSection == start - 1) ||
+            partner.any((c) => c.endSection == start - 1)) {
+          if (startShift < -2) startShift = -2;
+        }
+        if (end == sections || mine.any((c) => c.startSection == end + 1) ||
+            partner.any((c) => c.startSection == end + 1)) {
+          if (endShift > 2) endShift = 2;
+        }
+      }
+      return Positioned(
       left: left,
-      top: (start - 1) * rowH + 2,
+      top: top + startShift,
       width: width,
-      height: (end - start + 1) * rowH - 4,
+      height: (bottom + endShift - top - startShift).clamp(44.0, double.infinity).toDouble(),
       // 按「星期 + 节次」排一个小斜向的入场顺序，切换周次时整面卡片
       // 带轻微回弹陆续落定，而不是整屏硬闪。
       child: InkStaggerIn(
@@ -1002,10 +1043,13 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       ),
     );
 
+    }
+
     Widget mineCard(CourseEntry c, {bool heart = false, VoidCallback? onTap}) {
       return _CourseCard(
         title: c.kcmc,
         room: c.room,
+        actualTime: offsetTime(c)?.label,
         color: palette[colorMap[c.kcmc] ?? 0],
         heart: heart,
         onTap: onTap ?? () => _openCourse(c),
@@ -1027,7 +1071,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
 
     if (view == _TtView.mine) {
       for (final c in mine) {
-        out.add(place(c.startSection, c.endSection, mineCard(c)));
+        out.add(place(c.startSection, c.endSection, mineCard(c), course: c));
       }
       return out;
     }
@@ -1125,6 +1169,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
         place(
           c.startSection,
           c.endSection,
+          course: c,
           mineCard(
             c,
             heart: sameTime.isNotEmpty,
@@ -1489,6 +1534,7 @@ class _CourseCard extends StatelessWidget {
   final (Color, Color) color;
   final bool heart; // 双方都上的课程，标粉色爱心
   final String? badge; // 三门以上重叠时的 "+N"
+  final String? actualTime;
   final bool dim; // TA 快照过期时整体淡化
   final VoidCallback onTap;
 
@@ -1499,6 +1545,7 @@ class _CourseCard extends StatelessWidget {
     required this.onTap,
     this.heart = false,
     this.badge,
+    this.actualTime,
     this.dim = false,
   });
 
@@ -1516,6 +1563,7 @@ class _CourseCard extends StatelessWidget {
           builder: (context, box) {
             // 带爱心时顶部多一行，单节卡片收紧为一行课名
             final tight = box.maxHeight < (heart ? 80 : 54);
+            final compactTime = actualTime != null && box.maxHeight < 90;
             return Padding(
               padding: EdgeInsets.fromLTRB(6, tight ? 2 : 5, 5, tight ? 2 : 5),
               child: Stack(
@@ -1526,8 +1574,21 @@ class _CourseCard extends StatelessWidget {
                         ? MainAxisAlignment.center
                         : MainAxisAlignment.start,
                     children: [
+                      if (actualTime != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 2),
+                          child: Text(
+                            actualTime!,
+                            maxLines: 2,
+                            style: InkTextStyles.micro.copyWith(
+                              fontSize: 9,
+                              height: 1,
+                              color: fg,
+                            ),
+                          ),
+                        ),
                       // 爱心单独放顶部，不占课名排版宽度
-                      if (heart)
+                      if (heart && !compactTime)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 2),
                           child: Align(
@@ -1541,7 +1602,7 @@ class _CourseCard extends StatelessWidget {
                         ),
                       Text(
                         title,
-                        maxLines: tight ? 1 : 4,
+                        maxLines: tight || compactTime ? 1 : 4,
                         overflow: TextOverflow.ellipsis,
                         style: InkTextStyles.micro.copyWith(
                           fontSize: tight ? 10.5 : 11.5,
@@ -1551,7 +1612,7 @@ class _CourseCard extends StatelessWidget {
                           color: fg,
                         ),
                       ),
-                      if (!tight && room.isNotEmpty)
+                      if (!tight && !compactTime && room.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(top: 4),
                           child: Text(
