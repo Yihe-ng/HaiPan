@@ -96,24 +96,25 @@ class TimetableApi {
     final cacheKey = 'cache_section_times_${term.xnm}_${term.xqm}_${campus.name}';
     Future<Map<int, SectionTime>> cached() async =>
         SectionTimes.decodeOverrides(await LocalCache.read(cacheKey));
-    if (campus == GdouCampus.yangjiang && campusId.isEmpty) return cached();
-    try {
-      final response = await client.postData(
-        '${JwPaths.sectionTimes}?gnmkdm=${JwGnmkdm.timetable}',
-        {'xnm': term.xnm, 'xqm': term.xqm, 'xqh_id': campusId},
-        referer: jwPageReferer(JwPaths.timetablePage, JwGnmkdm.timetable),
-        sessionExpiryOn910: false,
-      ).timeout(const Duration(seconds: 15));
-      if (response.statusCode == 200) {
+    final requireId = campus == GdouCampus.yangjiang;
+    if (requireId && campusId.isEmpty) return cached();
+    final ids = {campusId, if (!requireId) ''};
+    for (final id in ids) {
+      try {
+        final response = await client.postData(
+          '${JwPaths.sectionTimes}?gnmkdm=${JwGnmkdm.timetable}',
+          {'xnm': term.xnm, 'xqm': term.xqm, 'xqh_id': id},
+          referer: jwPageReferer(JwPaths.timetablePage, JwGnmkdm.timetable),
+          sessionExpiryOn910: false,
+        ).timeout(const Duration(seconds: 15));
+        if (response.statusCode != 200) continue;
         final times = parseGdouSectionSchedule(tryDecode(response.data));
-        if (times != null &&
-            (campus != GdouCampus.yangjiang || times.length >= 10)) {
-          await LocalCache.write(cacheKey, SectionTimes.encodeOverrides(times));
-          return times;
-        }
+        if (times == null || (requireId && times.length < 10)) continue;
+        await LocalCache.write(cacheKey, SectionTimes.encodeOverrides(times));
+        return times;
+      } catch (_) {
+        // 只在允许的校区重试，全部失败后使用最近有效表。
       }
-    } catch (_) {
-      // 作息接口失败时继续使用最近有效表。
     }
     return cached();
   }
