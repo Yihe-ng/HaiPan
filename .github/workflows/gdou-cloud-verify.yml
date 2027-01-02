@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  TARGET_SHA: 751e38731dc032648d892e8d3231242fe8c606e6
+  TARGET_SHA: e18ac34fe66d65aae98bdec0d181f2ae848f4514
   UPSTREAM_BASE_SHA: e3476a5eb32fa6ca1eb02eb376ccbbf88326fdf4
   EXPECTED_FLUTTER: "3.47.2"
   EXPECTED_DART: "3.13.2"
@@ -26,7 +26,7 @@ env:
   BUILD_APK: "false"
   # 基线已知 28 个文件未格式化；聚焦循环可仅记录不阻断，最终候选恢复 true。
   ENFORCE_FORMAT: "false"
-  FORMAT_SHOW_FILES: ""
+  FORMAT_SHOW_FILES: "lib/api/jw_apis.dart lib/gdou/gdou_section_schedule.dart lib/models/models.dart lib/providers/data_providers.dart lib/providers/settings_provider.dart lib/ui/timetable/timetable_page.dart lib/util/section_times.dart test/gdou_timetable_test.dart"
 
 jobs:
   verify:
