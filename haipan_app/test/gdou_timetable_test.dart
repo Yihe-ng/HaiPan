@@ -48,6 +48,7 @@ class _FixtureJwClient extends JwClient {
   final List<Map<String, dynamic>> sjkList;
   final bool offline;
   List<Map<String, dynamic>> sectionRows;
+  bool rejectExplicitCampusId = false;
   final List<String> requests = [];
   Completer<void>? gate;
 
@@ -84,7 +85,7 @@ class _FixtureJwClient extends JwClient {
       return Response(
         requestOptions: options,
         statusCode: 200,
-        data: sectionRows,
+        data: rejectExplicitCampusId && data['xqh_id'] != '' ? [] : sectionRows,
       );
     }
     if (path.startsWith(JwPaths.calendar)) {
@@ -187,6 +188,21 @@ void main() {
           ?.label,
       '08:20-09:05',
     );
+  });
+
+  test('海滨指定编号无有效作息时可使用空编号重试', () async {
+    SharedPreferences.setMockInitialValues({});
+    final client = _FixtureJwClient(
+      kbList: [
+        _yangjiangCourse(xqmc: '海滨校区', xqhId: 'fixture-haibin', jcs: '1'),
+      ],
+      sectionRows: [
+        {'jcmc': '1', 'qssj': '08:25', 'jssj': '09:10'},
+      ],
+    )..rejectExplicitCampusId = true;
+    final container = _containerWith(client);
+    final timetable = await container.read(timetableProvider.future);
+    expect(timetable.courses.single.effectiveTime?.label, '08:25-09:10');
   });
 
   test('阳江编号明确的非慎思楼 3–4 节课程，有效时间为 10:10–11:40 并保留原排课字段', () async {
