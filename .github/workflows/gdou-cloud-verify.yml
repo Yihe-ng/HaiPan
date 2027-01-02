@@ -318,6 +318,44 @@ jobs:
           echo "$code" > "$EVIDENCE_DIR/apk-metadata.exit"
           exit 0
 
+      - name: Compare format and dependency evidence with the baseline
+        if: always() && env.NATIVE_TESTS == 'true'
+        shell: bash
+        run: |
+          cat "$EVIDENCE_DIR/pub-deps.txt"
+          cat > "$EVIDENCE_DIR/baseline-format.txt" <<'BASELINE'
+          Changed lib/api/cas_auth.dart
+          Changed lib/api/electricity_api.dart
+          Changed lib/api/jw_apis.dart
+          Changed lib/api/jw_client.dart
+          Changed lib/api/jw_endpoints.dart
+          Changed lib/api/ops_api.dart
+          Changed lib/api/usage_api.dart
+          Changed lib/models/models.dart
+          Changed lib/providers/data_providers.dart
+          Changed lib/theme/ink_tokens.dart
+          Changed lib/ui/home/home_shell.dart
+          Changed lib/ui/life/life_page.dart
+          Changed lib/ui/life/life_settings_page.dart
+          Changed lib/ui/login/login_page.dart
+          Changed lib/ui/profile/debug_page.dart
+          Changed lib/ui/profile/ge_credit_page.dart
+          Changed lib/ui/profile/log_page.dart
+          Changed lib/ui/profile/notice_page.dart
+          Changed lib/ui/profile/tunnel_page.dart
+          Changed lib/ui/profile/update_page.dart
+          Changed lib/ui/profile/usage_page.dart
+          Changed lib/ui/timetable/custom_course_editor.dart
+          Changed lib/ui/timetable/timetable_page.dart
+          Changed lib/ui/widgets/ink_page.dart
+          Changed lib/util/error_reporter.dart
+          Changed lib/util/server_config.dart
+          Changed lib/util/term_utils.dart
+          Changed lib/util/update_config.dart
+          BASELINE
+          comm -13 <(sort "$EVIDENCE_DIR/baseline-format.txt") <(grep '^Changed ' "$EVIDENCE_DIR/format.log" | sort)             | tee "$EVIDENCE_DIR/new-format-differences.txt"
+          test ! -s "$EVIDENCE_DIR/new-format-differences.txt"
+
       - name: Verify native widget transitions
         if: env.NATIVE_TESTS == 'true'
         shell: bash
@@ -325,6 +363,7 @@ jobs:
           set -o pipefail
           (cd haipan_app/android && ./gradlew :app:testDebugUnitTest --tests '*WidgetCourseTimesTest')             2>&1 | tee "$EVIDENCE_DIR/widget-native-test.log"
           find haipan_app -path '*/test-results/testDebugUnitTest/TEST-*.xml'             -exec cp {} "$EVIDENCE_DIR/" \;
+          grep -h '<testsuite ' "$EVIDENCE_DIR"/TEST-*WidgetCourseTimesTest.xml
 
       - name: Publish summary and gate
         if: always()
