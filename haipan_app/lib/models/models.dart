@@ -124,6 +124,8 @@ class CourseEntry {
   /// 场地特例给出的实际起止分钟数（优先于当前基础作息）。
   final int? specialStartMinutes;
   final int? specialEndMinutes;
+  final int? baseStartMinutes;
+  final int? baseEndMinutes;
 
   const CourseEntry({
     required this.kcmc,
@@ -143,6 +145,8 @@ class CourseEntry {
     this.building = '',
     this.specialStartMinutes,
     this.specialEndMinutes,
+    this.baseStartMinutes,
+    this.baseEndMinutes,
   });
 
   bool get isScheduled => weekday > 0 && startSection > 0;
@@ -161,9 +165,11 @@ class CourseEntry {
     if (specialStartMinutes != null && specialEndMinutes != null) {
       return CourseTimeRange(specialStartMinutes!, specialEndMinutes!);
     }
-    final start = SectionTimes.startMinutesOf(startSection);
-    final end = SectionTimes.endMinutesOf(endSection);
-    if (start == null || end == null) return null;
+    final start = SectionTimes.manual[startSection]?.startMinutes ??
+        baseStartMinutes ?? SectionTimes.startMinutesOf(startSection);
+    final end = SectionTimes.manual[endSection]?.endMinutes ??
+        baseEndMinutes ?? SectionTimes.endMinutesOf(endSection);
+    if (start == null || end == null || start < 0 || end <= start) return null;
     return CourseTimeRange(start, end);
   }
 
@@ -185,6 +191,8 @@ class CourseEntry {
     String? building,
     int? specialStartMinutes,
     int? specialEndMinutes,
+    int? baseStartMinutes,
+    int? baseEndMinutes,
   }) => CourseEntry(
     kcmc: kcmc ?? this.kcmc,
     kch: kch ?? this.kch,
@@ -203,6 +211,8 @@ class CourseEntry {
     building: building ?? this.building,
     specialStartMinutes: specialStartMinutes ?? this.specialStartMinutes,
     specialEndMinutes: specialEndMinutes ?? this.specialEndMinutes,
+    baseStartMinutes: baseStartMinutes ?? this.baseStartMinutes,
+    baseEndMinutes: baseEndMinutes ?? this.baseEndMinutes,
   );
 
   factory CourseEntry.fromKb(Map<String, dynamic> json) {
@@ -256,6 +266,8 @@ class CourseEntry {
     'endSection': endSection,
     'zcd': zcd,
     'weeks': weeks.toList(),
+    if (baseStartMinutes != null) 'baseStartMinutes': baseStartMinutes,
+    if (baseEndMinutes != null) 'baseEndMinutes': baseEndMinutes,
     if (colorIndex >= 0) 'colorIndex': colorIndex,
     if (campus != null) 'campus': campus!.name,
     if (building.isNotEmpty) 'building': building,
@@ -280,6 +292,8 @@ class CourseEntry {
     colorIndex: (json['colorIndex'] as num?)?.toInt() ?? -1,
     campus: _parseCampus(json['campus']),
     building: _s(json['building']),
+    baseStartMinutes: (json['baseStartMinutes'] as num?)?.toInt(),
+    baseEndMinutes: (json['baseEndMinutes'] as num?)?.toInt(),
     specialStartMinutes: (json['specialStartMinutes'] as num?)?.toInt(),
     specialEndMinutes: (json['specialEndMinutes'] as num?)?.toInt(),
   );
@@ -290,12 +304,17 @@ class Timetable {
   final List<CourseEntry> sjk; // 实践课（无固定节次）
   final StudentInfo student;
   final int maxSection; // 最大节次（决定网格行数）
+  final Map<int, SectionTime> baseTimes;
+
+  SectionTime? timeForSection(int section) =>
+      SectionTimes.manual[section] ?? baseTimes[section] ?? SectionTimes.of(section);
 
   const Timetable({
     required this.courses,
     required this.sjk,
     required this.student,
     this.maxSection = 12,
+    this.baseTimes = const {},
   });
 
   factory Timetable.fromJson(Map<String, dynamic> json) {
@@ -314,11 +333,13 @@ class Timetable {
       sjk: sjk,
       student: StudentInfo.fromJson(json['student'] as Map<String, dynamic>),
       maxSection: max,
+      baseTimes: SectionTimes.decodeOverrides(json['baseTimes'] as String?),
     );
   }
 
   Map<String, dynamic> toJson() => {
     'courses': courses.map((e) => e.toJson()).toList(),
+    if (baseTimes.isNotEmpty) 'baseTimes': SectionTimes.encodeOverrides(baseTimes),
     'sjk': sjk.map((e) => e.toJson()).toList(),
     'student': student.toJson(),
   };

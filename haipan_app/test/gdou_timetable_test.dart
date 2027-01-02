@@ -41,11 +41,13 @@ class _FixtureJwClient extends JwClient {
     required this.kbList,
     this.sjkList = const [],
     this.offline = false,
+    this.sectionRows = const [],
   });
 
   final List<Map<String, dynamic>> kbList;
   final List<Map<String, dynamic>> sjkList;
   final bool offline;
+  final List<Map<String, dynamic>> sectionRows;
   final List<String> requests = [];
   Completer<void>? gate;
 
@@ -77,6 +79,9 @@ class _FixtureJwClient extends JwClient {
           'xsxx': <String, dynamic>{},
         }),
       );
+    }
+    if (path == '/kbcx/xskbcx_cxRjc.html?gnmkdm=N2151') {
+      return Response(requestOptions: options, statusCode: 200, data: sectionRows);
     }
     if (path.startsWith(JwPaths.calendar)) {
       return Response(requestOptions: options, statusCode: 200, data: '[]');
@@ -133,6 +138,21 @@ void main() {
   setUp(() {
     _mockPathProvider();
     SectionTimes.reset();
+  });
+
+  test('湖光普通课程从教务作息读取实际时间', () async {
+    SharedPreferences.setMockInitialValues({});
+    final client = _FixtureJwClient(
+      kbList: [
+        _yangjiangCourse(xqmc: '湖光校区', xqhId: '', jcs: '1'),
+      ],
+      sectionRows: [
+        {'jcmc': '1', 'qssj': '08:20:00', 'jssj': '09:05:00'},
+      ],
+    );
+    final container = _containerWith(client);
+    final timetable = await container.read(timetableProvider.future);
+    expect(timetable.courses.single.effectiveTime?.label, '08:20-09:05');
   });
 
   test('阳江编号明确的非慎思楼 3–4 节课程，有效时间为 10:10–11:40 并保留原排课字段', () async {

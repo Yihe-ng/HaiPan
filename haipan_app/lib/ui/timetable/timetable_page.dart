@@ -823,7 +823,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                         SizedBox(
                           height: rowH,
                           // 未设置作息的节次不显示时间标签
-                          child: _sectionStartTime(s) == null
+                          child: t.timeForSection(s)?.isSet != true
                               ? null
                               : Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
@@ -838,14 +838,14 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      _sectionStartTime(s)!,
+                                      t.timeForSection(s)!.startLabel,
                                       style: InkTextStyles.micro.copyWith(
                                         fontSize: 10.5,
                                         color: timeSoft,
                                       ),
                                     ),
                                     Text(
-                                      _sectionEndTime(s)!,
+                                      t.timeForSection(s)!.endLabel,
                                       style: InkTextStyles.micro.copyWith(
                                         fontSize: 10.5,
                                         color: timeSoft,

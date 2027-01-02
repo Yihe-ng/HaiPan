@@ -31,6 +31,7 @@ class JwPaths {
 
   // 课表 / 校历
   static const timetable = '/kbcx/xskbcx_cxXsgrkb.html';
+  static const sectionTimes = '/kbcx/xskbcx_cxRjc.html';
   static const timetablePage = '/kbcx/xskbcx_cxXsgrkbIndex.html';
   static const calendar = '/kbcx/xskbcxZccx_cxZcByXnxq.html';
 

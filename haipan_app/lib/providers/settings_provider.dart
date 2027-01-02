@@ -273,7 +273,7 @@ class SettingsController extends Notifier<AppSettings> {
       kDefaultSectionTimes,
       manualOverrides,
     );
-    SectionTimes.apply(sectionTimes);
+    SectionTimes.apply(sectionTimes, manual: manualOverrides);
     // 背景图列表：过滤已被系统清理的文件，旧版单图字段迁移为首项
     final legacyImage = _localOnly(p.getString(_kBgImage) ?? '');
     final bgImages = _decodeBackgroundImages(
@@ -495,7 +495,7 @@ class SettingsController extends Notifier<AppSettings> {
     final sorted = [...times]..sort((a, b) => a.section.compareTo(b.section));
     final overrides = SectionTimes.diffFromBase(kDefaultSectionTimes, sorted);
     final effective = SectionTimes.overlay(kDefaultSectionTimes, overrides);
-    SectionTimes.apply(effective);
+    SectionTimes.apply(effective, manual: overrides);
     state = state.copyWith(
       sectionTimes: List.unmodifiable(effective),
       manualSectionTimes: Map.unmodifiable(overrides),

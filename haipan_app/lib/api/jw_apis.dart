@@ -3,10 +3,13 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../gdou/gdou_campus.dart';
 import '../gdou/gdou_timetable_adapter.dart';
+import '../gdou/gdou_section_schedule.dart';
 import '../models/models.dart';
 import '../util/app_log.dart';
 import '../util/local_cache.dart';
+import '../util/section_times.dart';
 import '../util/term_utils.dart';
 import 'jw_client.dart';
 import 'jw_endpoints.dart';
@@ -42,9 +45,22 @@ class TimetableApi {
       }
       throw Exception('课表数据格式异常');
     }
-    final kbList = GdouTimetableAdapter.parseKbList(
-      data['kbList'] as List? ?? const [],
-    );
+    final rawCourses = data['kbList'] as List? ?? const [];
+    final parsed = GdouTimetableAdapter.parseKbList(rawCourses);
+    final campus = parsed.where((c) => c.isScheduled && c.campus != null)
+        .firstOrNull?.campus;
+    final baseTimes = campus == null
+        ? const <int, SectionTime>{}
+        : await _fetchSectionTimes(term, rawCourses, campus);
+    final kbList = [
+      for (final course in parsed)
+        if (course.campus == campus)
+          course.copyWith(
+            baseStartMinutes: baseTimes[course.startSection]?.startMinutes,
+            baseEndMinutes: baseTimes[course.endSection]?.endMinutes,
+          )
+        else course,
+    ];
     final sjkList = (data['sjkList'] as List? ?? [])
         .map((e) => CourseEntry.fromSjk(Map<String, dynamic>.from(e)))
         .where((c) => c.kcmc.isNotEmpty)
@@ -59,10 +75,35 @@ class TimetableApi {
     }
     return Timetable(
       courses: kbList,
+      baseTimes: baseTimes,
       sjk: sjkList,
       student: student,
       maxSection: maxSection,
     );
+  }
+
+  Future<Map<int, SectionTime>> _fetchSectionTimes(
+    Term term, List<dynamic> rawCourses, GdouCampus campus,
+  ) async {
+    final campusId = rawCourses.whereType<Map<String, dynamic>>()
+        .where((row) => GdouCampusRules.detectFromKb(row) == campus)
+        .map((row) => "${row['xqh_id'] ?? ''}".trim())
+        .where((id) => id.isNotEmpty)
+        .firstOrNull ?? '';
+    if (campus == GdouCampus.yangjiang && campusId.isEmpty) return const {};
+    try {
+      final response = await client.postData(
+        '${JwPaths.sectionTimes}?gnmkdm=${JwGnmkdm.timetable}',
+        {'xnm': term.xnm, 'xqm': term.xqm, 'xqh_id': campusId},
+        referer: jwPageReferer(JwPaths.timetablePage, JwGnmkdm.timetable),
+        sessionExpiryOn910: false,
+      ).timeout(const Duration(seconds: 15));
+      if (response.statusCode != 200) return const {};
+      return parseGdouSectionSchedule(tryDecode(response.data)) ?? const {};
+    } catch (_) {
+      // 作息接口失败时仍可使用课表。
+      return const {};
+    }
   }
 
   /// 校历 / 周次：POST /kbcx/xskbcxZccx_cxZcByXnxq.html?gnmkdm=N2154

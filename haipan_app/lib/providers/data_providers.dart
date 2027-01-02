@@ -108,7 +108,15 @@ class TimetableNotifier extends AsyncNotifier<Timetable> {
       if (c.endSection > maxSection) maxSection = c.endSection;
     }
     return Timetable(
-      courses: [...t.courses, ...custom],
+      courses: [
+        ...t.courses,
+        for (final course in custom)
+          course.copyWith(
+            baseStartMinutes: t.baseTimes[course.startSection]?.startMinutes,
+            baseEndMinutes: t.baseTimes[course.endSection]?.endMinutes,
+          ),
+      ],
+      baseTimes: t.baseTimes,
       sjk: t.sjk,
       student: t.student,
       maxSection: maxSection,

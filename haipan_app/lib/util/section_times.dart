@@ -52,11 +52,15 @@ class SectionTimes {
 
   static List<SectionTime> get current => _current;
 
-  static void apply(List<SectionTime> times) {
+  static Map<int, SectionTime> _manual = const {};
+  static Map<int, SectionTime> get manual => _manual;
+
+  static void apply(List<SectionTime> times, {Map<int, SectionTime> manual = const {}}) {
     _current = List.unmodifiable(times);
+    _manual = Map.unmodifiable(manual);
   }
 
-  static void reset() => _current = kDefaultSectionTimes;
+  static void reset() => apply(kDefaultSectionTimes);
 
   static SectionTime? of(int section) {
     for (final t in _current) {
