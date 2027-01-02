@@ -161,7 +161,9 @@ class TimetableNotifier extends AsyncNotifier<Timetable> {
     final Timetable t;
     try {
       final selected = (await _readCachedTimetable(key))?.selectedCampus;
-      t = await ref.read(timetableApiProvider).fetch(term, selectedCampus: selected);
+      t = await ref
+          .read(timetableApiProvider)
+          .fetch(term, selectedCampus: selected);
     } catch (e) {
       AppLog.feature(
         '课表加载',
@@ -199,11 +201,14 @@ class TimetableNotifier extends AsyncNotifier<Timetable> {
     final key = keyOf(term);
     final cached = await _readCachedTimetable(key);
     if (_key != key || cached?.needsCampusSelection != true) return;
-    final next = await ref.read(timetableApiProvider).selectCampus(term, cached!, campus);
+    final next = await ref
+        .read(timetableApiProvider)
+        .selectCampus(term, cached!, campus);
     final latest = await _readCachedTimetable(key);
     if (_key != key || latest?.needsCampusSelection != true) return;
     await LocalCache.write(key, jsonEncode(next.toJson()));
-    final custom = ref.read(customCoursesProvider).valueOrNull ?? const <CourseEntry>[];
+    final custom =
+        ref.read(customCoursesProvider).valueOrNull ?? const <CourseEntry>[];
     if (_key == key) state = AsyncValue.data(_merge(next, custom));
   }
 

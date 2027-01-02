@@ -165,10 +165,14 @@ class CourseEntry {
     if (specialStartMinutes != null && specialEndMinutes != null) {
       return CourseTimeRange(specialStartMinutes!, specialEndMinutes!);
     }
-    final start = SectionTimes.manual[startSection]?.startMinutes ??
-        baseStartMinutes ?? SectionTimes.startMinutesOf(startSection);
-    final end = SectionTimes.manual[endSection]?.endMinutes ??
-        baseEndMinutes ?? SectionTimes.endMinutesOf(endSection);
+    final start =
+        SectionTimes.manual[startSection]?.startMinutes ??
+        baseStartMinutes ??
+        SectionTimes.startMinutesOf(startSection);
+    final end =
+        SectionTimes.manual[endSection]?.endMinutes ??
+        baseEndMinutes ??
+        SectionTimes.endMinutesOf(endSection);
     if (start == null || end == null || start < 0 || end <= start) return null;
     return CourseTimeRange(start, end);
   }
@@ -271,8 +275,7 @@ class CourseEntry {
     if (colorIndex >= 0) 'colorIndex': colorIndex,
     if (campus != null) 'campus': campus!.name,
     if (building.isNotEmpty) 'building': building,
-    if (specialStartMinutes != null)
-      'specialStartMinutes': specialStartMinutes,
+    if (specialStartMinutes != null) 'specialStartMinutes': specialStartMinutes,
     if (specialEndMinutes != null) 'specialEndMinutes': specialEndMinutes,
   };
 
@@ -309,7 +312,9 @@ class Timetable {
   final GdouCampus? selectedCampus;
 
   SectionTime? timeForSection(int section) =>
-      SectionTimes.manual[section] ?? baseTimes[section] ?? SectionTimes.of(section);
+      SectionTimes.manual[section] ??
+      baseTimes[section] ??
+      SectionTimes.of(section);
 
   const Timetable({
     required this.courses,
@@ -345,7 +350,8 @@ class Timetable {
 
   Map<String, dynamic> toJson() => {
     'courses': courses.map((e) => e.toJson()).toList(),
-    if (baseTimes.isNotEmpty) 'baseTimes': SectionTimes.encodeOverrides(baseTimes),
+    if (baseTimes.isNotEmpty)
+      'baseTimes': SectionTimes.encodeOverrides(baseTimes),
     if (needsCampusSelection) 'needsCampusSelection': true,
     if (selectedCampus != null) 'selectedCampus': selectedCampus!.name,
     'sjk': sjk.map((e) => e.toJson()).toList(),

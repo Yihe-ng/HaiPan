@@ -1067,7 +1067,8 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       if (slot == null || !slot.isSet) return 0;
       final anchor = start ? slot.startMinutes : slot.endMinutes;
       return ((minutes - anchor) * rowH / (slot.endMinutes - slot.startMinutes))
-          .clamp(-rowH / 4, rowH / 4).toDouble();
+          .clamp(-rowH / 4, rowH / 4)
+          .toDouble();
     }
 
     Widget place(int start, int end, Widget child, {CourseEntry? course}) {
@@ -1077,31 +1078,42 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       var startShift = 0.0;
       var endShift = 0.0;
       if (actual != null) {
-        startShift = offset(actual.startMinutes, timetable.timeForSection(start), start: true);
-        endShift = offset(actual.endMinutes, timetable.timeForSection(end), start: false);
-        if (start == 1 || mine.any((c) => c.endSection == start - 1) ||
+        startShift = offset(
+          actual.startMinutes,
+          timetable.timeForSection(start),
+          start: true,
+        );
+        endShift = offset(
+          actual.endMinutes,
+          timetable.timeForSection(end),
+          start: false,
+        );
+        if (start == 1 ||
+            mine.any((c) => c.endSection == start - 1) ||
             partner.any((c) => c.endSection == start - 1)) {
           if (startShift < -2) startShift = -2;
         }
-        if (end == sections || mine.any((c) => c.startSection == end + 1) ||
+        if (end == sections ||
+            mine.any((c) => c.startSection == end + 1) ||
             partner.any((c) => c.startSection == end + 1)) {
           if (endShift > 2) endShift = 2;
         }
       }
       return Positioned(
-      left: left,
-      top: top + startShift,
-      width: width,
-      height: (bottom + endShift - top - startShift).clamp(44.0, double.infinity).toDouble(),
-      // 按「星期 + 节次」排一个小斜向的入场顺序，切换周次时整面卡片
-      // 带轻微回弹陆续落定，而不是整屏硬闪。
-      child: InkStaggerIn(
-        index: (weekday - 1) * 2 + start - 1,
-        enabled: animateCards,
-        child: child,
-      ),
-    );
-
+        left: left,
+        top: top + startShift,
+        width: width,
+        height: (bottom + endShift - top - startShift)
+            .clamp(44.0, double.infinity)
+            .toDouble(),
+        // 按「星期 + 节次」排一个小斜向的入场顺序，切换周次时整面卡片
+        // 带轻微回弹陆续落定，而不是整屏硬闪。
+        child: InkStaggerIn(
+          index: (weekday - 1) * 2 + start - 1,
+          enabled: animateCards,
+          child: child,
+        ),
+      );
     }
 
     Widget mineCard(CourseEntry c, {bool heart = false, VoidCallback? onTap}) {
@@ -1652,18 +1664,29 @@ class _CourseCard extends StatelessWidget {
                                   label: actualTime,
                                   excludeSemantics: true,
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
-                                      for (final label in actualTime!.split('-'))
+                                      for (final label in actualTime!.split(
+                                        '-',
+                                      ))
                                         FittedBox(
                                           alignment: Alignment.centerLeft,
                                           fit: BoxFit.scaleDown,
-                                          child: Text(label, style: timeStyle, maxLines: 1),
+                                          child: Text(
+                                            label,
+                                            style: timeStyle,
+                                            maxLines: 1,
+                                          ),
                                         ),
                                     ],
                                   ),
                                 )
-                              : Text(actualTime!, maxLines: 2, style: timeStyle),
+                              : Text(
+                                  actualTime!,
+                                  maxLines: 2,
+                                  style: timeStyle,
+                                ),
                         ),
                       // 爱心单独放顶部，不占课名排版宽度
                       if (heart && !compactTime)
@@ -1712,7 +1735,11 @@ class _CourseCard extends StatelessWidget {
                     const Positioned(
                       right: 0,
                       bottom: 0,
-                      child: Icon(Icons.favorite_rounded, size: 9, color: _taPink),
+                      child: Icon(
+                        Icons.favorite_rounded,
+                        size: 9,
+                        color: _taPink,
+                      ),
                     ),
                   if (badge != null)
                     Positioned(

@@ -47,27 +47,29 @@ class TimetableApi {
     }
     final rawCourses = data['kbList'] as List? ?? const [];
     final parsed = GdouTimetableAdapter.parseKbList(rawCourses);
-    final campuses = [
-      for (final row in parsed)
-        ?row.course.campus,
-    ];
+    final campuses = [for (final row in parsed) ?row.course.campus];
     final detected = GdouTimetableAdapter.mostFrequent(campuses);
     final hasScheduled = parsed.any((row) => row.course.isScheduled);
     final manual = detected == null && hasScheduled ? selectedCampus : null;
     final campus = detected ?? manual;
-    final schedules = Map.fromEntries(await Future.wait([
-      for (final current in {...campuses, ?manual})
-        _fetchSectionTimes(
-          term,
-          GdouTimetableAdapter.mostFrequent([
-            for (final row in parsed)
-              if (row.course.campus == current &&
-                  (row.raw['xqh_id']?.toString().trim() ?? '').isNotEmpty)
-                row.raw['xqh_id'].toString().trim(),
-          ]) ?? '',
-          current,
-        ).then((times) => MapEntry(current, {...gdouPreset(current), ...times})),
-    ]));
+    final schedules = Map.fromEntries(
+      await Future.wait([
+        for (final current in {...campuses, ?manual})
+          _fetchSectionTimes(
+            term,
+            GdouTimetableAdapter.mostFrequent([
+                  for (final row in parsed)
+                    if (row.course.campus == current &&
+                        (row.raw['xqh_id']?.toString().trim() ?? '').isNotEmpty)
+                      row.raw['xqh_id'].toString().trim(),
+                ]) ??
+                '',
+            current,
+          ).then(
+            (times) => MapEntry(current, {...gdouPreset(current), ...times}),
+          ),
+      ]),
+    );
     final kbList = parsed.map((row) {
       final course = row.course.campus == null && row.course.isScheduled
           ? GdouTimetableAdapter.parseKb(row.raw, fallback: campus)
@@ -102,9 +104,14 @@ class TimetableApi {
   }
 
   Future<Timetable> selectCampus(
-    Term term, Timetable timetable, GdouCampus campus,
+    Term term,
+    Timetable timetable,
+    GdouCampus campus,
   ) async {
-    final times = {...gdouPreset(campus), ...await _fetchSectionTimes(term, '', campus)};
+    final times = {
+      ...gdouPreset(campus),
+      ...await _fetchSectionTimes(term, '', campus),
+    };
     return Timetable(
       courses: [
         for (final course in timetable.courses)
@@ -122,9 +129,12 @@ class TimetableApi {
   }
 
   Future<Map<int, SectionTime>> _fetchSectionTimes(
-    Term term, String campusId, GdouCampus campus,
+    Term term,
+    String campusId,
+    GdouCampus campus,
   ) async {
-    final cacheKey = 'cache_section_times_${term.xnm}_${term.xqm}_${campus.name}';
+    final cacheKey =
+        'cache_section_times_${term.xnm}_${term.xqm}_${campus.name}';
     Future<Map<int, SectionTime>> cached() async =>
         SectionTimes.decodeOverrides(await LocalCache.read(cacheKey));
     final requireId = campus == GdouCampus.yangjiang;
@@ -132,12 +142,14 @@ class TimetableApi {
     final ids = {campusId, if (!requireId) ''};
     for (final id in ids) {
       try {
-        final response = await client.postData(
-          '${JwPaths.sectionTimes}?gnmkdm=${JwGnmkdm.timetable}',
-          {'xnm': term.xnm, 'xqm': term.xqm, 'xqh_id': id},
-          referer: jwPageReferer(JwPaths.timetablePage, JwGnmkdm.timetable),
-          sessionExpiryOn910: false,
-        ).timeout(const Duration(seconds: 15));
+        final response = await client
+            .postData(
+              '${JwPaths.sectionTimes}?gnmkdm=${JwGnmkdm.timetable}',
+              {'xnm': term.xnm, 'xqm': term.xqm, 'xqh_id': id},
+              referer: jwPageReferer(JwPaths.timetablePage, JwGnmkdm.timetable),
+              sessionExpiryOn910: false,
+            )
+            .timeout(const Duration(seconds: 15));
         if (response.statusCode != 200) continue;
         final times = parseGdouSectionSchedule(tryDecode(response.data));
         if (times == null || (requireId && times.length < 10)) continue;
