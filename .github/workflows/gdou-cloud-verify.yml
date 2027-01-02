@@ -15,19 +15,19 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  TARGET_SHA: ad61158810616d5e77c64703acac96ec923f1f82
+  TARGET_SHA: f36d8127c92a3908b157e6a500b818b92c46fc8b
   UPSTREAM_BASE_SHA: e3476a5eb32fa6ca1eb02eb376ccbbf88326fdf4
   EXPECTED_FLUTTER: "3.47.2"
   EXPECTED_DART: "3.13.2"
   EXPECTED_NDK: "28.2.13676358"
   EVIDENCE_DIR: ci-evidence
   # 聚焦红绿循环时只跑指定测试文件并跳过 APK；最终候选必须恢复全量。
-  TEST_TARGET: "test/gdou_lesson_schedule_test.dart"
+  TEST_TARGET: "test/gdou_course_cards_test.dart"
   BUILD_APK: "false"
   NATIVE_TESTS: "false"
   # 基线已知 28 个文件未格式化；聚焦循环可仅记录不阻断，最终候选恢复 true。
   ENFORCE_FORMAT: "false"
-  FORMAT_SHOW_FILES: ""
+  FORMAT_SHOW_FILES: "lib/ui/timetable/timetable_page.dart test/gdou_course_cards_test.dart"
 
 jobs:
   verify:
