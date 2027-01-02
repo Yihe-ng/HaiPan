@@ -18,9 +18,17 @@ internal data class WidgetCourseTimes(val start: Int?, val end: Int?) {
             actualEnd: Int?,
             sectionStart: Int?,
             sectionEnd: Int?
-        ): WidgetCourseTimes = WidgetCourseTimes(
-            (actualStart ?: sectionStart)?.takeIf { it in 0..1439 },
-            (actualEnd ?: sectionEnd)?.takeIf { it in 0..1439 }
-        )
+        ): WidgetCourseTimes {
+            if (actualStart != null && actualEnd != null &&
+                actualStart in 0..1439 && actualEnd in 0..1439 &&
+                actualEnd > actualStart
+            ) {
+                return WidgetCourseTimes(actualStart, actualEnd)
+            }
+            return WidgetCourseTimes(
+                sectionStart?.takeIf { it in 0..1439 },
+                sectionEnd?.takeIf { it in 0..1439 }
+            )
+        }
     }
 }
