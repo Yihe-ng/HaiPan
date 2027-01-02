@@ -328,9 +328,15 @@ class LessonNotifier {
     // 内容指纹：仅用课程数会在同小时内课表刷新（换教室/换时间）时漏更新
     final sig = Object.hashAll(
       t.courses.map(
-        (c) =>
-            '${c.kcmc}|${c.weekday}|${c.startSection}|${c.endSection}|'
-            '${c.zcd}|${c.room}',
+        (c) => Object.hash(
+          c.kcmc,
+          c.weekday,
+          c.startSection,
+          c.endSection,
+          Object.hashAllUnordered(c.weeks),
+          c.room,
+          c.effectiveTime?.startMinutes,
+        ),
       ),
     );
     final key =
@@ -349,7 +355,7 @@ class LessonNotifier {
     final today = DateTime(now.year, now.month, now.day);
     final monday = today.subtract(Duration(days: today.weekday - 1));
     final items = <Map<String, Object>>[];
-    final seen = <String>{};
+    final seen = <(DateTime, int, String, String, int)>{};
     var id = 1;
     var full = false;
     for (var d = 0; d < _scheduleDays && !full; d++) {
@@ -369,10 +375,7 @@ class LessonNotifier {
           minutes % 60,
         ).subtract(Duration(minutes: remindMinutes));
         if (!fire.isAfter(now)) continue;
-        if (!seen.add(
-          '${date.year}${date.month}${date.day}-'
-          '${c.startSection}-${c.kcmc}',
-        )) {
+        if (!seen.add((date, c.startSection, c.kcmc, c.room, minutes))) {
           continue;
         }
         if (id > _maxLessons) {
@@ -400,7 +403,13 @@ class LessonNotifier {
         id++;
       }
     }
-    await _ch.invokeMethod('scheduleLessons', {'items': items});
+    try {
+      await _ch.invokeMethod('scheduleLessons', {'items': items});
+    } catch (e) {
+      if (_lastLessonsKey == key) _lastLessonsKey = null;
+      AppLog.w('提醒', '课表提醒同步失败：${AppLog.brief(e)}');
+      return;
+    }
     AppLog.d('提醒', '上课提醒排 ${items.length} 条（未来 $_scheduleDays 天）');
     _logUpcoming('上课', items);
   }
