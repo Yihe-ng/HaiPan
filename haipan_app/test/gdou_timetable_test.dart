@@ -47,7 +47,7 @@ class _FixtureJwClient extends JwClient {
   final List<Map<String, dynamic>> kbList;
   final List<Map<String, dynamic>> sjkList;
   final bool offline;
-  final List<Map<String, dynamic>> sectionRows;
+  List<Map<String, dynamic>> sectionRows;
   final List<String> requests = [];
   Completer<void>? gate;
 
@@ -153,6 +153,30 @@ void main() {
     final container = _containerWith(client);
     final timetable = await container.read(timetableProvider.future);
     expect(timetable.courses.single.effectiveTime?.label, '08:20-09:05');
+  });
+
+  test('教务作息暂时返回空表时，刷新仍使用同校区最近有效时间', () async {
+    SharedPreferences.setMockInitialValues({});
+    final client = _FixtureJwClient(
+      kbList: [
+        _yangjiangCourse(xqmc: '湖光校区', xqhId: '', jcs: '1'),
+      ],
+      sectionRows: [
+        {'jcmc': '1', 'qssj': '08:20', 'jssj': '09:05'},
+      ],
+    );
+    final container = _containerWith(client);
+    expect(
+      (await container.read(timetableProvider.future)).courses.single.effectiveTime?.label,
+      '08:20-09:05',
+    );
+
+    client.sectionRows = [];
+    await container.read(timetableProvider.notifier).refresh();
+    expect(
+      container.read(timetableProvider).requireValue.courses.single.effectiveTime?.label,
+      '08:20-09:05',
+    );
   });
 
   test('阳江编号明确的非慎思楼 3–4 节课程，有效时间为 10:10–11:40 并保留原排课字段', () async {
