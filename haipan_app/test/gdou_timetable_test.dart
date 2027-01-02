@@ -50,6 +50,7 @@ class _FixtureJwClient extends JwClient {
   final bool offline;
   List<Map<String, dynamic>> sectionRows;
   bool rejectExplicitCampusId = false;
+  bool sectionRequestTimesOut = false;
   final Map<String, List<Map<String, dynamic>>> sectionRowsById;
   final List<String> requests = [];
   Completer<void>? gate;
@@ -84,6 +85,12 @@ class _FixtureJwClient extends JwClient {
       );
     }
     if (path == '/kbcx/xskbcx_cxRjc.html?gnmkdm=N2151') {
+      if (sectionRequestTimesOut) {
+        throw DioException(
+          requestOptions: options,
+          type: DioExceptionType.receiveTimeout,
+        );
+      }
       return Response(
         requestOptions: options,
         statusCode: 200,
@@ -195,7 +202,7 @@ void main() {
     expect(timetable.courses.single.effectiveTime?.label, '08:20-09:05');
   });
 
-  test('教务作息暂时返回空表时，刷新仍使用同校区最近有效时间', () async {
+  test('教务作息故障时保留同校区的有效缓存，切换校区则使用对应预设', () async {
     SharedPreferences.setMockInitialValues({});
     final client = _FixtureJwClient(
       kbList: [_yangjiangCourse(xqmc: '湖光校区', xqhId: '', jcs: '1')],
@@ -213,18 +220,21 @@ void main() {
       '08:20-09:05',
     );
 
+    Future<String?> refreshTime() async {
+      await container.read(timetableProvider.notifier).refresh();
+      return container.read(timetableProvider).requireValue.courses.single.effectiveTime?.label;
+    }
+
     client.sectionRows = [];
-    await container.read(timetableProvider.notifier).refresh();
-    expect(
-      container
-          .read(timetableProvider)
-          .requireValue
-          .courses
-          .single
-          .effectiveTime
-          ?.label,
-      '08:20-09:05',
-    );
+    expect(await refreshTime(), '08:20-09:05', reason: '空表');
+    client.sectionRows = [
+      {'jcmc': '1', 'qssj': '25:00', 'jssj': '09:05'},
+    ];
+    expect(await refreshTime(), '08:20-09:05', reason: '错误时刻');
+    client.sectionRequestTimesOut = true;
+    expect(await refreshTime(), '08:20-09:05', reason: '教务超时');
+    client.kbList[0] = _yangjiangCourse(xqmc: '海滨', xqhId: '', jcs: '1');
+    expect(await refreshTime(), '08:10-08:55', reason: '其他校区无有效缓存');
   });
 
   test('海滨指定编号无有效作息时可使用空编号重试', () async {
