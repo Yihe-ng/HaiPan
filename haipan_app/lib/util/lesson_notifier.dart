@@ -86,7 +86,6 @@ class LessonNotifier {
     }
   }
 
-
   static String _hhmm(int h, int m) =>
       '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
 

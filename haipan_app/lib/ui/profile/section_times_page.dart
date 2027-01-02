@@ -20,10 +20,10 @@ class SectionTimesPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(settingsProvider);
     final timetable = ref.watch(currentTimetableProvider).valueOrNull;
-    final times = SectionTimes.overlay(
-      kDefaultSectionTimes,
-      {...?timetable?.baseTimes, ...s.manualSectionTimes},
-    );
+    final times = SectionTimes.overlay(kDefaultSectionTimes, {
+      ...?timetable?.baseTimes,
+      ...s.manualSectionTimes,
+    });
     return InkPageScaffold(
       showBack: true,
       title: '课程时间修改',
@@ -193,12 +193,14 @@ class SectionTimesPage extends ConsumerWidget {
     }
 
     final timetable = ref.read(currentTimetableProvider).valueOrNull;
-    final automatic = timetable?.baseTimes[t.section] ??
-        kDefaultSectionTimes.where((slot) => slot.section == t.section).firstOrNull;
-    await ref.read(settingsProvider.notifier).editSectionTime(
-      SectionTime(t.section, s, e),
-      automatic,
-    );
+    final automatic =
+        timetable?.baseTimes[t.section] ??
+        kDefaultSectionTimes
+            .where((slot) => slot.section == t.section)
+            .firstOrNull;
+    await ref
+        .read(settingsProvider.notifier)
+        .editSectionTime(SectionTime(t.section, s, e), automatic);
     if (context.mounted) {
       showInkToast(context, '第 ${t.section} 节时间已更新');
     }
