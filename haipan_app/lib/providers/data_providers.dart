@@ -93,6 +93,7 @@ class CustomCoursesNotifier extends AsyncNotifier<List<CourseEntry>> {
 
 class TimetableNotifier extends AsyncNotifier<Timetable> {
   String? _key;
+  int _generation = 0;
 
   static String keyOf(Term term) => 'cache_timetable_${term.xnm}_${term.xqm}';
 
@@ -135,6 +136,7 @@ class TimetableNotifier extends AsyncNotifier<Timetable> {
     final custom = await ref.watch(customCoursesProvider.future);
     final key = keyOf(term);
     _key = key;
+    _generation++;
     final cached = await LocalCache.read(key);
     if (cached != null) {
       try {
@@ -156,7 +158,7 @@ class TimetableNotifier extends AsyncNotifier<Timetable> {
     return _merge(await _fetch(term, key), custom);
   }
 
-  Future<Timetable> _fetch(Term term, String key) async {
+  Future<Timetable> _fetch(Term term, String key, {int? generation}) async {
     final sw = Stopwatch()..start();
     final Timetable t;
     try {
@@ -172,6 +174,9 @@ class TimetableNotifier extends AsyncNotifier<Timetable> {
         detail: '${term.shortLabel} ${AppLog.brief(e)}',
       );
       rethrow;
+    }
+    if (generation != null && (_key != key || _generation != generation)) {
+      return t;
     }
     await LocalCache.write(key, jsonEncode(t.toJson()));
     await LocalCache.write('${key}_schema', _schemaVersion);
@@ -199,17 +204,29 @@ class TimetableNotifier extends AsyncNotifier<Timetable> {
 
   Future<void> selectCampus(Term term, GdouCampus campus) async {
     final key = keyOf(term);
+    final generation = ++_generation;
     final cached = await _readCachedTimetable(key);
-    if (_key != key || cached?.needsCampusSelection != true) return;
+    if (_key != key ||
+        _generation != generation ||
+        cached?.needsCampusSelection != true) {
+      return;
+    }
     final next = await ref
         .read(timetableApiProvider)
         .selectCampus(term, cached!, campus);
+    if (_key != key || _generation != generation) return;
     final latest = await _readCachedTimetable(key);
-    if (_key != key || latest?.needsCampusSelection != true) return;
+    if (_key != key ||
+        _generation != generation ||
+        latest?.needsCampusSelection != true) {
+      return;
+    }
     await LocalCache.write(key, jsonEncode(next.toJson()));
+    if (_key != key || _generation != generation) return;
+    _generation++;
     final custom =
         ref.read(customCoursesProvider).valueOrNull ?? const <CourseEntry>[];
-    if (_key == key) state = AsyncValue.data(_merge(next, custom));
+    state = AsyncValue.data(_merge(next, custom));
   }
 
   /// 拉取教务校历，取第 1 周日期作为开学日；失败静默，保留原估算值。
@@ -228,11 +245,16 @@ class TimetableNotifier extends AsyncNotifier<Timetable> {
   /// 后台静默刷新：成功才替换页面数据，失败保留缓存
   Future<void> _silentRefresh(Term term, String key) async {
     try {
+      final generation = _generation;
       // 自动刷新走闸门，避免与其它页面的自动刷新同时抢占公网通道
-      final t = await RefreshGate.instance.run(() => _fetch(term, key));
+      final t = await RefreshGate.instance.run(
+        () => _fetch(term, key, generation: generation),
+      );
       final custom =
           ref.read(customCoursesProvider).valueOrNull ?? const <CourseEntry>[];
-      if (_key == key) state = AsyncValue.data(_merge(t, custom));
+      if (_key == key && _generation == generation) {
+        state = AsyncValue.data(_merge(t, custom));
+      }
     } catch (e) {
       // 后台刷新失败有本地缓存兜底，用户看到的是旧数据，不算错误
       AppLog.w('课表', '${term.shortLabel} 后台刷新失败：${AppLog.brief(e)}');
@@ -254,13 +276,18 @@ class TimetableNotifier extends AsyncNotifier<Timetable> {
     final term = ref.read(termProvider('timetable'));
     final key = keyOf(term);
     _key = key;
+    final generation = ++_generation;
     try {
-      final t = await _fetch(term, key);
+      final t = await _fetch(term, key, generation: generation);
       final custom =
           ref.read(customCoursesProvider).valueOrNull ?? const <CourseEntry>[];
-      if (_key == key) state = AsyncValue.data(_merge(t, custom));
+      if (_key == key && _generation == generation) {
+        state = AsyncValue.data(_merge(t, custom));
+      }
     } catch (e, st) {
-      if (_key == key && state.value == null) state = AsyncValue.error(e, st);
+      if (_key == key && _generation == generation && state.value == null) {
+        state = AsyncValue.error(e, st);
+      }
       rethrow;
     }
   }

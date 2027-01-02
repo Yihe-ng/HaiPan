@@ -12,7 +12,7 @@ class GdouTimetableAdapter {
     final courses = <({Map<String, dynamic> raw, CourseEntry course})>[];
     for (final raw in rawList.whereType<Map<String, dynamic>>()) {
       final course = parseKb(raw);
-      if (course.kcmc.trim().isNotEmpty) {
+      if (course.kcmc.trim().isNotEmpty && course.isScheduled) {
         courses.add((raw: raw, course: course));
       }
     }
@@ -47,14 +47,82 @@ class GdouTimetableAdapter {
     Map<String, dynamic> json, {
     GdouCampus? fallback,
   }) {
-    final base = CourseEntry.fromKb(json);
-    final rawSections = json['jcs']?.toString() ?? '';
-    if (!RegExp(r'\d').hasMatch(rawSections) || !isValid(base)) {
+    final initial = CourseEntry.fromKb(json);
+    final base = initial.copyWith(
+      kcmc: _normalizeCourseName(initial.kcmc),
+      weeks: _parseWeeks(json['zcd']?.toString() ?? ''),
+    );
+    final range = _parseSectionRange(json['jcs']?.toString() ?? '');
+    if (range == null) {
+      return base.copyWith(startSection: 0, endSection: 0);
+    }
+    final scheduled = base.copyWith(
+      startSection: range.$1,
+      endSection: range.$2,
+    );
+    if (!isValid(scheduled)) {
       return base.copyWith(startSection: 0, endSection: 0);
     }
     final campus = GdouCampusRules.detectFromKb(json) ?? fallback;
     final building = '${json['lh'] ?? ''}'.trim();
-    return applyCampus(base.copyWith(building: building), campus);
+    return applyCampus(scheduled.copyWith(building: building), campus);
+  }
+
+  /// 与固定拾光 gdou.js 的 normalizeCourseName 一致：前导括号标签后置。
+  static String _normalizeCourseName(String rawName) {
+    final name = rawName.trim();
+    if (name.isEmpty) return name;
+    final match = RegExp(r'^[（(]([^（）()]+)[）)]\s*').firstMatch(name);
+    if (match == null) return name;
+    final rest = name.substring(match.end);
+    if (rest.isEmpty) return name;
+    return '$rest(${match[1]})';
+  }
+
+  /// 与固定拾光 gdou.js 的 parseSectionRange 一致的严格解析。
+  static (int, int)? _parseSectionRange(String raw) {
+    final match = RegExp(
+      r'^\s*(?:第)?(\d+)\s*(?:-\s*(\d+))?\s*节?\s*$',
+    ).firstMatch(raw);
+    if (match == null) return null;
+    final start = int.tryParse(match[1]!);
+    final end = int.tryParse(match[2] ?? match[1]!);
+    if (start == null || end == null || start < 1 || end < start) return null;
+    return (start, end);
+  }
+
+  /// 与固定拾光 gdou.js 的 parseWeeks 一致：兼容中文分隔符、范围符号和单双周。
+  static Set<int> _parseWeeks(String raw) {
+    if (raw.trim().isEmpty) return <int>{};
+    final normalized = raw
+        .replaceAll('（', '(')
+        .replaceAll('）', ')')
+        .replaceAll(RegExp(r'周数\s*[:：]'), '')
+        .replaceAll(RegExp(r'[~～至—–]\s*第?'), '-');
+    final weeks = <int>{};
+    for (final group in normalized.split(RegExp(r'[,，、;；]'))) {
+      var item = group.trim().replaceAll(RegExp(r'第\s*'), '');
+      item = item.replaceAllMapped(
+        RegExp(r'\(\s*([单双])周?\s*\)'),
+        (match) => '(${match[1]})',
+      );
+      if (item.isEmpty) continue;
+      final match = RegExp(
+        r'^(\d+)(?:\s*-\s*(\d+))?\s*周?\s*(?:\(([单双])\))?$',
+      ).firstMatch(item);
+      if (match == null) return <int>{};
+      final start = int.tryParse(match[1]!);
+      final end = int.tryParse(match[2] ?? match[1]!);
+      if (start == null || end == null || start < 1 || end < start) {
+        return <int>{};
+      }
+      for (var week = start; week <= end; week++) {
+        if (match[3] == '单' && week.isEven) continue;
+        if (match[3] == '双' && week.isOdd) continue;
+        weeks.add(week);
+      }
+    }
+    return weeks;
   }
 
   static CourseEntry applyCampus(CourseEntry base, GdouCampus? campus) {

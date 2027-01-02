@@ -25,7 +25,11 @@ class TimetableApi {
   final Map<String, DateTime> _calAt = {};
   static const Duration _calTtl = Duration(minutes: 10);
 
-  Future<Timetable> fetch(Term term, {GdouCampus? selectedCampus}) async {
+  Future<Timetable> fetch(
+    Term term, {
+    GdouCampus? selectedCampus,
+    bool includeSectionTimes = true,
+  }) async {
     final resp = await client.postData(JwPaths.timetable, {
       'xnm': term.xnm,
       'xqm': term.xqm,
@@ -52,24 +56,28 @@ class TimetableApi {
     final hasScheduled = parsed.any((row) => row.course.isScheduled);
     final manual = detected == null && hasScheduled ? selectedCampus : null;
     final campus = detected ?? manual;
-    final schedules = Map.fromEntries(
-      await Future.wait([
-        for (final current in {...campuses, ?manual})
-          _fetchSectionTimes(
-            term,
-            GdouTimetableAdapter.mostFrequent([
-                  for (final row in parsed)
-                    if (row.course.campus == current &&
-                        (row.raw['xqh_id']?.toString().trim() ?? '').isNotEmpty)
-                      row.raw['xqh_id'].toString().trim(),
-                ]) ??
-                '',
-            current,
-          ).then(
-            (times) => MapEntry(current, {...gdouPreset(current), ...times}),
-          ),
-      ]),
-    );
+    final schedules = includeSectionTimes
+        ? Map.fromEntries(
+            await Future.wait([
+              for (final current in {...campuses, ?manual})
+                _fetchSectionTimes(
+                  term,
+                  GdouTimetableAdapter.mostFrequent([
+                        for (final row in parsed)
+                          if (row.course.campus == current &&
+                              (row.raw['xqh_id']?.toString().trim() ?? '')
+                                  .isNotEmpty)
+                            row.raw['xqh_id'].toString().trim(),
+                      ]) ??
+                      '',
+                  current,
+                ).then(
+                  (times) =>
+                      MapEntry(current, {...gdouPreset(current), ...times}),
+                ),
+            ]),
+          )
+        : <GdouCampus, Map<int, SectionTime>>{};
     final kbList = parsed.map((row) {
       final course = row.course.campus == null && row.course.isScheduled
           ? GdouTimetableAdapter.parseKb(row.raw, fallback: campus)
@@ -140,7 +148,10 @@ class TimetableApi {
     final requireId = campus == GdouCampus.yangjiang;
     if (requireId && campusId.isEmpty) return cached();
     final ids = {campusId, if (!requireId) ''};
+    final stopwatch = Stopwatch()..start();
     for (final id in ids) {
+      final remaining = const Duration(seconds: 15) - stopwatch.elapsed;
+      if (remaining.inMilliseconds <= 0) break;
       try {
         final response = await client
             .postData(
@@ -149,11 +160,15 @@ class TimetableApi {
               referer: jwPageReferer(JwPaths.timetablePage, JwGnmkdm.timetable),
               sessionExpiryOn910: false,
             )
-            .timeout(const Duration(seconds: 15));
+            .timeout(remaining);
         if (response.statusCode != 200) continue;
         final times = parseGdouSectionSchedule(tryDecode(response.data));
         if (times == null || (requireId && times.length < 10)) continue;
-        await LocalCache.write(cacheKey, SectionTimes.encodeOverrides(times));
+        try {
+          await LocalCache.write(cacheKey, SectionTimes.encodeOverrides(times));
+        } catch (e) {
+          AppLog.w('广海', '作息缓存写入失败：${AppLog.brief(e)}');
+        }
         return times;
       } catch (_) {
         // 只在允许的校区重试，全部失败后使用最近有效表。

@@ -745,7 +745,7 @@ class SessionNotifier extends Notifier<SessionState> {
     try {
       final timetable = await ref
           .read(timetableApiProvider)
-          .fetch(TermUtils.currentTerm());
+          .fetch(TermUtils.currentTerm(), includeSectionTimes: false);
       student = timetable.student.xh.isEmpty
           ? StudentInfo(xh: username)
           : timetable.student;

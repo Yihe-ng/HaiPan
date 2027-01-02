@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:jw_app/api/jw_apis.dart';
 import 'package:jw_app/api/jw_client.dart';
 import 'package:jw_app/api/jw_endpoints.dart';
+import 'package:jw_app/gdou/gdou_campus.dart';
 import 'package:jw_app/models/models.dart';
 import 'package:jw_app/providers/data_providers.dart';
 import 'package:jw_app/providers/session_provider.dart';
@@ -54,6 +55,8 @@ class _FixtureJwClient extends JwClient {
   final Map<String, List<Map<String, dynamic>>> sectionRowsById;
   final List<String> requests = [];
   Completer<void>? gate;
+  Completer<void>? timetableGate;
+  Completer<void>? timetableRequestStarted;
 
   @override
   Future<Response> postData(
@@ -70,6 +73,11 @@ class _FixtureJwClient extends JwClient {
         type: DioExceptionType.connectionError,
         message: 'offline fixture',
       );
+    }
+    if (path == JwPaths.timetable && timetableGate != null) {
+      final started = timetableRequestStarted;
+      if (started != null && !started.isCompleted) started.complete();
+      await timetableGate!.future;
     }
     if (gate != null) await gate!.future;
     final options = RequestOptions(path: path);
@@ -1379,5 +1387,398 @@ void main() {
           ?.label,
       '10:20-12:00',
     );
+  });
+
+  test('教务周次与节次兼容参考合法格式并归一课程名', () async {
+    SharedPreferences.setMockInitialValues({});
+    final cases = <(String, String, Set<int>)>[
+      ('多段周次', '1-5周,8-16周', {1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15, 16}),
+      ('中文顿号', '11、13周', {11, 13}),
+      ('范围单周', '11~13周(单)', {11, 13}),
+      ('至字单周', '11至13周(单)', {11, 13}),
+      ('全角单周', '11～13周（单周）', {11, 13}),
+      ('周数前缀', '周数：11-13周', {11, 12, 13}),
+      ('分段双周', '3周,6-8周(双)', {3, 6, 8}),
+      ('单周分段', '2周,7-11周(单)', {2, 7, 9, 11}),
+    ];
+    final client = _FixtureJwClient(
+      kbList: [
+        for (final c in cases)
+          _yangjiangCourse(
+            kcmc: c.$1,
+            zcd: c.$2,
+            xqj: '1',
+            jcs: '1-2',
+            lh: '慎思楼',
+          ),
+        _yangjiangCourse(
+          kcmc: '（网络课）合成通识课',
+          zcd: '3周,6-8周(双)',
+          xqj: '2',
+          jcs: '第3-4节',
+          lh: '慎思楼',
+          cdmc: 'A101(多)',
+        ),
+      ],
+    );
+    await client.ready;
+    final container = _containerWith(client);
+
+    final timetable = await container.read(timetableProvider.future);
+    expect(timetable.courses, hasLength(cases.length + 1));
+    final byName = {for (final c in timetable.courses) c.kcmc: c};
+    for (final c in cases) {
+      expect(byName[c.$1]!.weeks, c.$3, reason: c.$1);
+    }
+    final normalized = byName['合成通识课(网络课)']!;
+    expect(normalized.zcd, '3周,6-8周(双)');
+    expect(normalized.position, '慎思楼 A101(多)');
+    expect(normalized.effectiveTime?.label, '10:20-12:00');
+  });
+
+  test('非法周次、节次和星期记录不进入有效课表', () async {
+    SharedPreferences.setMockInitialValues({});
+    final client = _FixtureJwClient(
+      kbList: [
+        _yangjiangCourse(kcmc: '有效课程', zcd: '1-2周', xqj: '2', jcs: '3-4'),
+        _yangjiangCourse(kcmc: '坏周次1', zcd: '11周,未知'),
+        _yangjiangCourse(kcmc: '坏周次2', zcd: '11垃圾13周'),
+        _yangjiangCourse(kcmc: '坏周次3', zcd: '13-11周'),
+        _yangjiangCourse(kcmc: '坏周次4', zcd: '0周'),
+        _yangjiangCourse(kcmc: '坏节次1', jcs: '1,3'),
+        _yangjiangCourse(kcmc: '坏节次2', jcs: '1.5'),
+        _yangjiangCourse(kcmc: '坏节次3', jcs: '4-3'),
+        _yangjiangCourse(kcmc: '坏星期', xqj: '1.5'),
+      ],
+    );
+    await client.ready;
+    final container = _containerWith(client);
+
+    final timetable = await container.read(timetableProvider.future);
+    expect(timetable.courses, hasLength(1));
+    expect(timetable.courses.single.kcmc, '有效课程');
+    expect(timetable.courses.single.weeks, {1, 2});
+    expect(timetable.courses.single.effectiveTime?.label, '10:20-12:00');
+  });
+
+  test('湖光指定编号无有效作息时也使用空编号重试', () async {
+    SharedPreferences.setMockInitialValues({});
+    final client = _FixtureJwClient(
+      kbList: [
+        _yangjiangCourse(
+          kcmc: '湖光重试',
+          xqmc: '湖光校区',
+          xqhId: 'fixture-huguang',
+          lh: '',
+          jcs: '1',
+        ),
+      ],
+      sectionRows: [
+        {'jcmc': '1', 'qssj': '08:25', 'jssj': '09:10'},
+      ],
+    )..rejectExplicitCampusId = true;
+    await client.ready;
+    final container = _containerWith(client);
+
+    final timetable = await container.read(timetableProvider.future);
+    expect(timetable.courses.single.effectiveTime?.label, '08:25-09:10');
+  });
+
+  test('阳江有编号时读取动态作息', () async {
+    SharedPreferences.setMockInitialValues({});
+    String hm(int minutes) =>
+        '${(minutes ~/ 60).toString().padLeft(2, '0')}:'
+        '${(minutes % 60).toString().padLeft(2, '0')}';
+    final rows = [
+      for (var i = 0; i < 10; i++)
+        {
+          'jcmc': '${i + 1}',
+          'qssj': hm(8 * 60 + i * 50),
+          'jssj': hm(8 * 60 + i * 50 + 45),
+        },
+    ];
+    final client = _FixtureJwClient(
+      kbList: [_yangjiangCourse(kcmc: '阳江动态', jcs: '1', lh: '慎思楼')],
+      sectionRows: rows,
+    );
+    await client.ready;
+    final container = _containerWith(client);
+
+    final timetable = await container.read(timetableProvider.future);
+    expect(timetable.courses.single.effectiveTime?.label, '08:00-08:45');
+  });
+
+  test('阳江动态作息不足十行时回退预设', () async {
+    SharedPreferences.setMockInitialValues({});
+    final client = _FixtureJwClient(
+      kbList: [_yangjiangCourse(kcmc: '阳江短表', jcs: '1', lh: '慎思楼')],
+      sectionRows: [
+        {'jcmc': '1', 'qssj': '08:00', 'jssj': '08:45'},
+        {'jcmc': '2', 'qssj': '08:50', 'jssj': '09:35'},
+      ],
+    );
+    await client.ready;
+    final container = _containerWith(client);
+
+    final timetable = await container.read(timetableProvider.future);
+    expect(timetable.courses.single.effectiveTime?.label, '08:10-08:55');
+  });
+
+  test('登录获取学籍时可跳过校区作息请求', () async {
+    SharedPreferences.setMockInitialValues({});
+    final client = _FixtureJwClient(
+      kbList: [
+        _yangjiangCourse(kcmc: '登录课', xqmc: '湖光校区', xqhId: '', jcs: '1'),
+      ],
+      sectionRows: [
+        {'jcmc': '1', 'qssj': '08:20', 'jssj': '09:05'},
+      ],
+    );
+    await client.ready;
+    final container = _containerWith(client);
+
+    final timetable = await container
+        .read(timetableApiProvider)
+        .fetch(TermUtils.currentTerm(), includeSectionTimes: false);
+    expect(timetable.student, isA<StudentInfo>());
+    expect(timetable.courses.single.effectiveTime?.label, '08:10-08:55');
+    expect(
+      client.requests.where((path) => path.contains('xskbcx_cxRjc')),
+      isEmpty,
+    );
+  });
+
+  test('整表未知手选三校区并断网重开保留选择', () async {
+    final term = TermUtils.currentTerm();
+    for (final campus in GdouCampus.values) {
+      SharedPreferences.setMockInitialValues({});
+      final online = _FixtureJwClient(
+        kbList: [
+          _yangjiangCourse(
+            kcmc: '未知课程',
+            xqmc: '',
+            xqh1: '',
+            xqhId: '',
+            lh: '慎思楼',
+            cdmc: 'A302',
+          ),
+        ],
+      );
+      await online.ready;
+      final first = ProviderContainer(overrides: _overridesFor(online));
+      late String expectedLabel;
+      try {
+        final initial = await first.read(timetableProvider.future);
+        expect(initial.needsCampusSelection, isTrue);
+        await first
+            .read(timetableProvider.notifier)
+            .selectCampus(term, campus);
+        final selected = first.read(timetableProvider).requireValue;
+        expect(selected.selectedCampus, campus, reason: campus.name);
+        expect(selected.needsCampusSelection, isFalse);
+        expectedLabel = campus == GdouCampus.yangjiang
+            ? '10:20-12:00'
+            : '10:15-11:50';
+        expect(
+          selected.courses.single.effectiveTime?.label,
+          expectedLabel,
+          reason: campus.name,
+        );
+      } finally {
+        first.dispose();
+      }
+      final offline = _FixtureJwClient(kbList: const [], offline: true);
+      await offline.ready;
+      final reopened = await _containerWith(
+        offline,
+      ).read(timetableProvider.future);
+      expect(reopened.selectedCampus, campus, reason: '${campus.name} 重开');
+      expect(reopened.needsCampusSelection, isFalse);
+      expect(
+        reopened.courses.single.effectiveTime?.label,
+        expectedLabel,
+      );
+    }
+  });
+
+  testWidgets('混合校区课表在页面显示各自时间轴与错峰卡片', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final client = _FixtureJwClient(
+      kbList: [
+        _yangjiangCourse(
+          kcmc: '湖光普通课',
+          xqmc: '湖光校区',
+          xqhId: '',
+          lh: '',
+          cdmc: '教学楼A201',
+          xqj: '1',
+          jcs: '3-4',
+          zcd: '1-25周',
+        ),
+        _yangjiangCourse(
+          kcmc: '湖光广学楼课',
+          xqmc: '湖光校区',
+          xqhId: '',
+          lh: '',
+          cdmc: '广学楼A101',
+          xqj: '2',
+          jcs: '3-4',
+          zcd: '1-25周',
+        ),
+        _yangjiangCourse(
+          kcmc: '海滨实验楼课',
+          xqmc: '海滨校区',
+          xqhId: '',
+          lh: '',
+          cdmc: '实验楼301',
+          xqj: '3',
+          jcs: '7-8',
+          zcd: '1-25周',
+        ),
+        _yangjiangCourse(
+          kcmc: '阳江博学楼课',
+          xqmc: '',
+          xqhId: _yangjiangCampusId,
+          lh: '博学楼',
+          cdmc: 'A302',
+          xqj: '4',
+          jcs: '3-4',
+          zcd: '1-25周',
+        ),
+      ],
+      sectionRows: [
+        {'jcmc': '1', 'qssj': '08:15', 'jssj': '09:00'},
+        {'jcmc': '2', 'qssj': '09:05', 'jssj': '09:50'},
+        {'jcmc': '3', 'qssj': '10:12', 'jssj': '10:57'},
+        {'jcmc': '4', 'qssj': '11:02', 'jssj': '11:47'},
+      ],
+    );
+    await client.ready;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ..._overridesFor(client),
+          termProvider(
+            'timetable',
+          ).overrideWith((ref) => TermUtils.currentTerm()),
+          examsProvider.overrideWith(_FixtureExams.new),
+          partnerSnapshotProvider.overrideWith((ref) => const Stream.empty()),
+        ],
+        child: MaterialApp(theme: AppTheme.light, home: const TimetablePage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    for (final name in ['湖光普通课', '湖光广学楼课', '海滨实验楼课', '阳江博学楼课']) {
+      expect(find.text(name), findsOneWidget);
+    }
+    expect(find.text('10:12'), findsWidgets);
+    expect(find.text('11:47'), findsWidgets);
+    Finder card(String name) =>
+        find.ancestor(of: find.text(name), matching: find.byType(InkWell)).first;
+    for (final label in ['10:05', '11:35']) {
+      expect(
+        find.descendant(of: card('湖光广学楼课'), matching: find.text(label)),
+        findsOneWidget,
+      );
+    }
+    for (final label in ['16:25', '17:50']) {
+      expect(
+        find.descendant(of: card('海滨实验楼课'), matching: find.text(label)),
+        findsOneWidget,
+      );
+    }
+    for (final label in ['10:10', '11:40']) {
+      expect(
+        find.descendant(of: card('阳江博学楼课'), matching: find.text(label)),
+        findsOneWidget,
+      );
+    }
+    expect(
+      find.descendant(of: card('湖光普通课'), matching: find.text('10:12')),
+      findsNothing,
+    );
+
+    await tester.ensureVisible(find.text('湖光广学楼课'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('湖光广学楼课'));
+    await tester.pumpAndSettle();
+    expect(find.text('星期二 第3-4节，10:05-11:35'), findsOneWidget);
+  });
+
+  test('后台刷新不覆盖同时进行的手选校区结果', () async {
+    final term = TermUtils.currentTerm();
+    final key = TimetableNotifier.keyOf(term);
+    final cached = Timetable(
+      courses: [
+        CourseEntry(
+          kcmc: '旧缓存未知课程',
+          room: 'A302',
+          weekday: 2,
+          startSection: 3,
+          endSection: 4,
+          zcd: '1-25周',
+          weeks: {for (var w = 1; w <= 25; w++) w},
+        ),
+      ],
+      sjk: const [],
+      student: const StudentInfo(),
+      needsCampusSelection: true,
+    );
+    SharedPreferences.setMockInitialValues({
+      key: jsonEncode(cached.toJson()),
+      '${key}_schema': '4',
+      'cache_ts_$key': 0,
+    });
+    final requestStarted = Completer<void>();
+    final refreshGate = Completer<void>();
+    final client =
+        _FixtureJwClient(
+            kbList: [
+              _yangjiangCourse(
+                kcmc: '旧缓存未知课程',
+                xqmc: '',
+                xqh1: '',
+                xqhId: '',
+                lh: '慎思楼',
+                cdmc: 'A302',
+                xqj: '2',
+                jcs: '3-4',
+                zcd: '1-25周',
+              ),
+            ],
+          )
+          ..timetableGate = refreshGate
+          ..timetableRequestStarted = requestStarted;
+    await client.ready;
+    addTearDown(() {
+      if (!refreshGate.isCompleted) refreshGate.complete();
+    });
+    final container = _containerWith(client);
+
+    final initial = await container.read(timetableProvider.future);
+    expect(initial.needsCampusSelection, isTrue);
+    await requestStarted.future.timeout(const Duration(seconds: 5));
+    await container
+        .read(timetableProvider.notifier)
+        .selectCampus(term, GdouCampus.yangjiang);
+    var current = container.read(timetableProvider).requireValue;
+    expect(current.selectedCampus, GdouCampus.yangjiang);
+    expect(current.needsCampusSelection, isFalse);
+    expect(current.courses.single.effectiveTime?.label, '10:20-12:00');
+
+    refreshGate.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    current = container.read(timetableProvider).requireValue;
+    expect(current.selectedCampus, GdouCampus.yangjiang);
+    expect(current.needsCampusSelection, isFalse);
+    expect(current.courses.single.effectiveTime?.label, '10:20-12:00');
+    final prefs = await SharedPreferences.getInstance();
+    final saved = Timetable.fromJson(
+      jsonDecode(prefs.getString(key)!) as Map<String, dynamic>,
+    );
+    expect(saved.selectedCampus, GdouCampus.yangjiang);
+    expect(saved.needsCampusSelection, isFalse);
+    expect(saved.courses.single.effectiveTime?.label, '10:20-12:00');
   });
 }
