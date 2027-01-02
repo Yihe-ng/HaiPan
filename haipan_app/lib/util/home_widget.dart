@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -43,7 +44,7 @@ class HomeWidgetSync {
   }
 
   static Future<void> update({Timetable? timetable, List<Exam>? exams}) async {
-    if (!Platform.isAndroid) return;
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     if (timetable == null && exams == null) return;
     try {
       final now = DateTime.now();
@@ -86,23 +87,24 @@ class HomeWidgetSync {
             () => colorIndex.length % InkCourseTints.light.length,
           );
         }
-        courses = <Map<String, Object>>[
-          for (final c in timetable.courses)
-            if (c.isScheduled)
-              {
-                'w': c.weekday,
-                's': c.startSection,
-                'e': c.endSection,
-                'n': c.kcmc,
-                'r': c.room,
-                'ws': c.weeks.toList()..sort(),
-                // 浅色 / 深色玻璃各自取强调色，供 2×2 组件的课程色条使用
-                'cl': InkCourseTints.light[colorIndex[c.kcmc] ?? 0].$2
-                    .toARGB32(),
-                'cd': InkCourseTints.dark[colorIndex[c.kcmc] ?? 0].$2
-                    .toARGB32(),
-              },
-        ];
+        courses = <Map<String, Object>>[];
+        for (final c in timetable.courses) {
+          if (!c.isScheduled) continue;
+          final time = c.effectiveTime;
+          courses.add({
+            'w': c.weekday,
+            's': c.startSection,
+            'e': c.endSection,
+            'sm': time?.startMinutes ?? -1,
+            'em': time?.endMinutes ?? -1,
+            'n': c.kcmc,
+            'r': c.room,
+            'ws': c.weeks.toList()..sort(),
+            // 浅色 / 深色玻璃各自取强调色，供 2×2 组件的课程色条使用
+            'cl': InkCourseTints.light[colorIndex[c.kcmc] ?? 0].$2.toARGB32(),
+            'cd': InkCourseTints.dark[colorIndex[c.kcmc] ?? 0].$2.toARGB32(),
+          });
+        }
       } else {
         courses = fallbackCourses;
       }

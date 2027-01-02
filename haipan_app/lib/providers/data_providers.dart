@@ -1042,6 +1042,7 @@ final partnerSnapshotProvider = StreamProvider<CouplePartner>((ref) async* {
 int _widgetExamRetryLeft = 2;
 
 final homeWidgetSyncProvider = Provider<void>((ref) {
+  ref.watch(settingsProvider.select((s) => s.manualSectionTimes));
   final timetable = ref.watch(timetableProvider).valueOrNull;
   final examsState = ref.watch(examsProvider);
   final exams = examsState.valueOrNull;
