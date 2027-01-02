@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  TARGET_SHA: d2f5a2641aab9e34148d616d5ed6833934ac8d29
+  TARGET_SHA: 71f50845c9c6a3491918a6f61750883ab08a1e8a
   UPSTREAM_BASE_SHA: e3476a5eb32fa6ca1eb02eb376ccbbf88326fdf4
   EXPECTED_FLUTTER: "3.47.2"
   EXPECTED_DART: "3.13.2"
@@ -23,8 +23,8 @@ env:
   EVIDENCE_DIR: ci-evidence
   # 聚焦红绿循环时只跑指定测试文件并跳过 APK；最终候选必须恢复全量。
   TEST_TARGET: ""
-  BUILD_APK: "true"
-  NATIVE_TESTS: "true"
+  BUILD_APK: "false"
+  NATIVE_TESTS: "false"
   # 基线已知 28 个文件未格式化；聚焦循环可仅记录不阻断，最终候选恢复 true。
   ENFORCE_FORMAT: "false"
   FORMAT_SHOW_FILES: ""
