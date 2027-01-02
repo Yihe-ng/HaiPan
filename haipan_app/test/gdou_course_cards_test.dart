@@ -15,8 +15,24 @@ class _FixtureTimetable extends TimetableNotifier {
   Future<Timetable> build() async => const Timetable(
     student: StudentInfo(),
     sjk: [],
+    baseTimes: {3: SectionTime(3, 620, 665), 4: SectionTime(4, 675, 720)},
     courses: [
-      CourseEntry(kcmc: '普通课', weekday: 1, startSection: 3, endSection: 4),
+      CourseEntry(
+        kcmc: '普通课',
+        weekday: 1,
+        startSection: 3,
+        endSection: 4,
+        baseStartMinutes: 620,
+        baseEndMinutes: 720,
+      ),
+      CourseEntry(
+        kcmc: '前一节空闲的课',
+        weekday: 3,
+        startSection: 3,
+        endSection: 4,
+        specialStartMinutes: 610,
+        specialEndMinutes: 700,
+      ),
       CourseEntry(
         kcmc: '紧邻的上一门长课程',
         weekday: 2,
@@ -142,7 +158,7 @@ void main() {
     expect(find.text('TA 的课程'), findsWidgets);
     expect(find.text('第3-4节，10:10-11:40，我'), findsOneWidget);
   });
-  testWidgets('错峰卡片显示实际起止、调整上下边界并能打开详情', (tester) async {
+  testWidgets('提前上课时卡片与同节顶边对齐，提前下课时底边上移，详情显示实际时间', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 760);
     addTearDown(tester.view.resetPhysicalSize);
@@ -175,8 +191,11 @@ void main() {
         findsOneWidget,
       );
     }
-    expect(find.text('10:15-11:50'), findsNothing);
-    expect(specialRect.top, lessThan(regularRect.top));
+    expect(find.text('10:20-12:00'), findsNothing);
+    final freeRect = tester.getRect(card(find.text('前一节空闲的课')));
+    expect(freeRect.top, regularRect.top);
+    expect(freeRect.bottom, specialRect.bottom);
+    expect(specialRect.top, regularRect.top);
     expect(
       specialRect.top,
       greaterThanOrEqualTo(tester.getRect(card(find.text('紧邻的上一门长课程'))).bottom),

@@ -1064,8 +1064,9 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     double offset(int minutes, SectionTime? slot, {required bool start}) {
       if (slot == null || !slot.isSet) return 0;
       final anchor = start ? slot.startMinutes : slot.endMinutes;
+      // 提前上课时顶边仍对齐所属节次，实际时间由卡片标注。
       return ((minutes - anchor) * rowH / (slot.endMinutes - slot.startMinutes))
-          .clamp(-rowH / 4, rowH / 4)
+          .clamp(start ? 0.0 : -rowH / 4, rowH / 4)
           .toDouble();
     }
 
@@ -1086,11 +1087,6 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
           timetable.timeForSection(end),
           start: false,
         );
-        if (start == 1 ||
-            mine.any((c) => c.endSection == start - 1) ||
-            partner.any((c) => c.endSection == start - 1)) {
-          if (startShift < -2) startShift = -2;
-        }
         if (end == sections ||
             mine.any((c) => c.startSection == end + 1) ||
             partner.any((c) => c.startSection == end + 1)) {
