@@ -31,7 +31,7 @@ void main() {
     final next = DateTime(now.year, now.month, now.day + 1);
     TermUtils.semesterStartOverride = DateTime(now.year, now.month, now.day);
     await LessonNotifier.setSessionActive(true);
-    await LessonNotifier.scheduleLessons(Timetable(
+    Timetable timetable(int start) => Timetable(
       student: const StudentInfo(),
       sjk: const [],
       courses: [
@@ -41,11 +41,12 @@ void main() {
           weekday: next.weekday,
           startSection: 3,
           endSection: 4,
-          specialStartMinutes: 610,
+          specialStartMinutes: start,
           specialEndMinutes: 700,
         ),
       ],
-    ));
+    );
+    await LessonNotifier.scheduleLessons(timetable(610));
 
     final items = (sent.single.arguments as Map)['items'] as List;
     final first = items.first as Map;
@@ -54,5 +55,14 @@ void main() {
     expect(first['room'], 'A302');
     expect(first['startSection'], 3);
     expect(first['weekday'], next.weekday);
+
+    await LessonNotifier.scheduleLessons(timetable(620));
+    await LessonNotifier.scheduleLessons(timetable(620));
+    expect(sent, hasLength(2));
+    final replaced = (sent.last.arguments as Map)['items'] as List;
+    expect(
+      (replaced.first as Map)['at'],
+      DateTime(next.year, next.month, next.day, 10, 10).millisecondsSinceEpoch,
+    );
   });
 }
