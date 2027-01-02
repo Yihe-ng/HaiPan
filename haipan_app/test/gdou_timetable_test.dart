@@ -210,6 +210,21 @@ void main() {
     expect(timetable.courses.single.effectiveTime?.label, '08:20-09:05');
   });
 
+  test('动态作息跳过缺少时刻的占位行，保留已连续的有效节次', () async {
+    SharedPreferences.setMockInitialValues({});
+    final client = _FixtureJwClient(
+      kbList: [_yangjiangCourse(xqmc: '湖光校区', xqhId: '', jcs: '1')],
+      sectionRows: [
+        {'jcmc': '1', 'qssj': '08:20', 'jssj': '09:05'},
+        {'jcmc': '2', 'qssj': '09:10', 'jssj': '09:55'},
+        {'jcmc': '3', 'qssj': '', 'jssj': ''},
+      ],
+    );
+    final container = _containerWith(client);
+    final timetable = await container.read(timetableProvider.future);
+    expect(timetable.courses.single.effectiveTime?.label, '08:20-09:05');
+  });
+
   test('教务作息故障时保留同校区的有效缓存，切换校区则使用对应预设', () async {
     SharedPreferences.setMockInitialValues({});
     final client = _FixtureJwClient(
