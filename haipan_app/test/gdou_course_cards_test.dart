@@ -40,7 +40,8 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          termProvider('timetable').overrideWith((ref) => const Term('2024', '12')),
+          termProvider('timetable')
+              .overrideWith((ref) => const Term('2024', '12')),
           timetableProvider.overrideWith(_FixtureTimetable.new),
           examsProvider.overrideWith(_EmptyExams.new),
           partnerSnapshotProvider.overrideWith((ref) => const Stream.empty()),

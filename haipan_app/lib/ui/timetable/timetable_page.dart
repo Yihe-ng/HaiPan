@@ -825,7 +825,9 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                           // 未设置作息的节次不显示时间标签
                           child: t.timeForSection(s)?.isSet != true
                               ? null
-                              : Column(
+                              : FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     Text(
@@ -853,6 +855,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                                     ),
                                   ],
                                 ),
+                              ),
                         ),
                     ],
                   ),
