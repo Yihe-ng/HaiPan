@@ -8,7 +8,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/models.dart';
 import 'app_log.dart';
 import 'local_cache.dart';
-import 'section_times.dart';
 import 'term_utils.dart';
 
 /// 本地系统通知：上课前 N 分钟 + 考试提醒（离线可用）。
@@ -85,13 +84,6 @@ class LessonNotifier {
     } catch (e) {
       AppLog.w('提醒', '清空提醒失败：${AppLog.brief(e)}');
     }
-  }
-
-  /// 节次 → 上课时间 (时, 分)，按用户设置的作息表读取
-  static (int, int)? _sectionStart(int section) {
-    final t = SectionTimes.of(section);
-    if (t == null || !t.isSet) return null;
-    return (t.startMinutes ~/ 60, t.startMinutes % 60);
   }
 
   static String _hhmm(int h, int m) =>
@@ -327,7 +319,7 @@ class LessonNotifier {
 
   /// 排未来 [_scheduleDays] 天的上课提醒（每天每门课一条，原生侧持久化并支持开机重建）
   static Future<void> scheduleLessons(Timetable t) async {
-    if (!kIsWeb && !Platform.isAndroid) return;
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     if (!_sessionActive) return;
     _lastTimetable = t;
     final now = DateTime.now();
@@ -335,9 +327,16 @@ class LessonNotifier {
     // 内容指纹：仅用课程数会在同小时内课表刷新（换教室/换时间）时漏更新
     final sig = Object.hashAll(
       t.courses.map(
-        (c) =>
-            '${c.kcmc}|${c.weekday}|${c.startSection}|${c.endSection}|'
-            '${c.zcd}|${c.room}',
+        (c) => Object.hash(
+          c.kcmc,
+          c.weekday,
+          c.startSection,
+          c.endSection,
+          Object.hashAllUnordered(c.weeks),
+          c.room,
+          c.position,
+          c.effectiveStartMinutes,
+        ),
       ),
     );
     final key =
@@ -356,7 +355,7 @@ class LessonNotifier {
     final today = DateTime(now.year, now.month, now.day);
     final monday = today.subtract(Duration(days: today.weekday - 1));
     final items = <Map<String, Object>>[];
-    final seen = <String>{};
+    final seen = <(DateTime, int, String, String, int)>{};
     var id = 1;
     var full = false;
     for (var d = 0; d < _scheduleDays && !full; d++) {
@@ -365,34 +364,32 @@ class LessonNotifier {
       for (final c in t.courses) {
         if (!c.isScheduled || c.weekday != date.weekday) continue;
         if (c.weeks.isNotEmpty && !c.weeks.contains(week)) continue;
-        final hm = _sectionStart(c.startSection);
-        if (hm == null) continue;
+        final minutes = c.effectiveStartMinutes;
+        if (minutes == null) continue;
         final fire = DateTime(
           date.year,
           date.month,
           date.day,
-          hm.$1,
-          hm.$2,
+          minutes ~/ 60,
+          minutes % 60,
         ).subtract(Duration(minutes: remindMinutes));
         if (!fire.isAfter(now)) continue;
-        if (!seen.add(
-          '${date.year}${date.month}${date.day}-'
-          '${c.startSection}-${c.kcmc}',
-        )) {
+        if (!seen.add((date, c.startSection, c.kcmc, c.position, minutes))) {
           continue;
         }
         if (id > _maxLessons) {
           full = true;
           break;
         }
-        final start = _hhmm(hm.$1, hm.$2);
+        final start = _hhmm(minutes ~/ 60, minutes % 60);
         final room = c.room.trim();
+        final displayRoom = c.position.trim();
         items.add({
           'id': id,
           'title': '上课提醒：${c.kcmc}',
           'body':
               '第${c.startSection}-${c.endSection}节 $start 上课'
-              '${room.isEmpty ? '' : '  $room'}',
+              '${displayRoom.isEmpty ? '' : '  $displayRoom'}',
           'at': fire.millisecondsSinceEpoch,
           'page': 0,
           // 点击通知直达课程详情所需标识
@@ -406,7 +403,13 @@ class LessonNotifier {
         id++;
       }
     }
-    await _ch.invokeMethod('scheduleLessons', {'items': items});
+    try {
+      await _ch.invokeMethod('scheduleLessons', {'items': items});
+    } catch (e) {
+      if (_lastLessonsKey == key) _lastLessonsKey = null;
+      AppLog.w('提醒', '课表提醒同步失败：${AppLog.brief(e)}');
+      return;
+    }
     AppLog.d('提醒', '上课提醒排 ${items.length} 条（未来 $_scheduleDays 天）');
     _logUpcoming('上课', items);
   }
