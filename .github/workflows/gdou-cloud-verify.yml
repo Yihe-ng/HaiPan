@@ -23,8 +23,8 @@ env:
   EVIDENCE_DIR: ci-evidence
   # 聚焦红绿循环时只跑指定测试文件并跳过 APK；最终候选必须恢复全量。
   TEST_TARGET: ""
-  BUILD_APK: "false"
-  NATIVE_TESTS: "false"
+  BUILD_APK: "true"
+  NATIVE_TESTS: "true"
   # 基线已知 28 个文件未格式化；聚焦循环可仅记录不阻断，最终候选恢复 true。
   ENFORCE_FORMAT: "false"
   FORMAT_SHOW_FILES: ""
