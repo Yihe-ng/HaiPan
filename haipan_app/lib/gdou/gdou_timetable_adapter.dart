@@ -12,8 +12,9 @@ class GdouTimetableAdapter {
     final courses = <({Map<String, dynamic> raw, CourseEntry course})>[];
     for (final raw in rawList.whereType<Map<String, dynamic>>()) {
       final course = parseKb(raw);
-      if (course.kcmc.trim().isNotEmpty)
+      if (course.kcmc.trim().isNotEmpty) {
         courses.add((raw: raw, course: course));
+      }
     }
     return courses;
   }
@@ -52,10 +53,16 @@ class GdouTimetableAdapter {
       return base.copyWith(startSection: 0, endSection: 0);
     }
     final campus = GdouCampusRules.detectFromKb(json) ?? fallback;
-    final building = GdouCampusRules.useBuilding(campus)
-        ? '${json['lh'] ?? ''}'.trim()
-        : '';
-    var course = base.copyWith(campus: campus, building: building);
+    final building = '${json['lh'] ?? ''}'.trim();
+    return applyCampus(base.copyWith(building: building), campus);
+  }
+
+  static CourseEntry applyCampus(CourseEntry base, GdouCampus? campus) {
+    if (campus == null || !isValid(base)) return base;
+    final course = base.copyWith(
+      campus: campus,
+      building: GdouCampusRules.useBuilding(campus) ? base.building : '',
+    );
     final special = GdouCampusRules.specialTime(
       campus: campus,
       position: course.position,
@@ -63,7 +70,7 @@ class GdouTimetableAdapter {
       endSection: course.endSection,
     );
     if (special != null) {
-      course = course.copyWith(
+      return course.copyWith(
         specialStartMinutes: special.startMinutes,
         specialEndMinutes: special.endMinutes,
       );

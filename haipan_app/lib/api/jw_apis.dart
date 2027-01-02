@@ -25,7 +25,7 @@ class TimetableApi {
   final Map<String, DateTime> _calAt = {};
   static const Duration _calTtl = Duration(minutes: 10);
 
-  Future<Timetable> fetch(Term term) async {
+  Future<Timetable> fetch(Term term, {GdouCampus? selectedCampus}) async {
     final resp = await client.postData(JwPaths.timetable, {
       'xnm': term.xnm,
       'xqm': term.xqm,
@@ -51,9 +51,12 @@ class TimetableApi {
       for (final row in parsed)
         ?row.course.campus,
     ];
-    final campus = GdouTimetableAdapter.mostFrequent(campuses);
+    final detected = GdouTimetableAdapter.mostFrequent(campuses);
+    final hasScheduled = parsed.any((row) => row.course.isScheduled);
+    final manual = detected == null && hasScheduled ? selectedCampus : null;
+    final campus = detected ?? manual;
     final schedules = Map.fromEntries(await Future.wait([
-      for (final current in campuses.toSet())
+      for (final current in {...campuses, ?manual})
         _fetchSectionTimes(
           term,
           GdouTimetableAdapter.mostFrequent([
@@ -90,9 +93,31 @@ class TimetableApi {
     return Timetable(
       courses: kbList,
       baseTimes: schedules[campus] ?? const {},
+      needsCampusSelection: hasScheduled && campus == null,
+      selectedCampus: manual,
       sjk: sjkList,
       student: student,
       maxSection: maxSection,
+    );
+  }
+
+  Future<Timetable> selectCampus(
+    Term term, Timetable timetable, GdouCampus campus,
+  ) async {
+    final times = {...gdouPreset(campus), ...await _fetchSectionTimes(term, '', campus)};
+    return Timetable(
+      courses: [
+        for (final course in timetable.courses)
+          GdouTimetableAdapter.applyCampus(course, campus).copyWith(
+            baseStartMinutes: times[course.startSection]?.startMinutes,
+            baseEndMinutes: times[course.endSection]?.endMinutes,
+          ),
+      ],
+      sjk: timetable.sjk,
+      student: timetable.student,
+      maxSection: timetable.maxSection,
+      baseTimes: times,
+      selectedCampus: campus,
     );
   }
 
