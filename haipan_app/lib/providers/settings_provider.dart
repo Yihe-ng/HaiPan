@@ -494,10 +494,7 @@ class SettingsController extends Notifier<AppSettings> {
   Future<void> setSectionTimes(List<SectionTime> times) async {
     final sorted = [...times]..sort((a, b) => a.section.compareTo(b.section));
     final overrides = SectionTimes.diffFromBase(kDefaultSectionTimes, sorted);
-    final effective = SectionTimes.overlay(
-      kDefaultSectionTimes,
-      overrides,
-    );
+    final effective = SectionTimes.overlay(kDefaultSectionTimes, overrides);
     SectionTimes.apply(effective);
     state = state.copyWith(
       sectionTimes: List.unmodifiable(effective),

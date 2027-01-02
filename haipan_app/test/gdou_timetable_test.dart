@@ -807,8 +807,13 @@ void main() {
     }
 
     final edited = await loadLegacy(legacyEdited, expectedManualCount: 1);
-    expect(edited.container.read(settingsProvider).manualSectionTimes.keys, [3]);
-    expect(edited.prefs.getString('settings_section_times_manual'), '3=10:20-11:00');
+    expect(edited.container.read(settingsProvider).manualSectionTimes.keys, [
+      3,
+    ]);
+    expect(
+      edited.prefs.getString('settings_section_times_manual'),
+      '3=10:20-11:00',
+    );
 
     final untouched = await loadLegacy(legacyDefault, expectedManualCount: 0);
     expect(untouched.prefs.getString('settings_section_times_manual'), '');
@@ -886,7 +891,10 @@ void main() {
         .setSectionTimes(editSection3(10 * 60 + 20));
     var prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('settings_section_times_manual'), '3=10:20-11:00');
-    expect(prefs.getString('settings_section_times'), contains('3=10:20-11:00'));
+    expect(
+      prefs.getString('settings_section_times'),
+      contains('3=10:20-11:00'),
+    );
 
     await first
         .read(settingsProvider.notifier)
