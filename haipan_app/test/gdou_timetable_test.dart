@@ -465,6 +465,9 @@ void main() {
     expect(course.endSection, 4);
     expect(course.zcd, '1-16周');
     expect(course.weeks, {for (var w = 1; w <= 16; w++) w});
+    expect(course.room, 'A302');
+    expect(course.building, '博学楼');
+    expect(course.position, '博学楼 A302');
     expect(course.effectiveTime, isNotNull);
     expect(course.effectiveTime, isA<CourseTimeRange>());
     expect(course.effectiveTime!.startLabel, '10:10');
@@ -511,6 +514,7 @@ void main() {
     expect(find.text('合成课程'), findsOneWidget);
     expect(find.text('星期二 第3-4节，10:10-11:40'), findsOneWidget);
     expect(find.text('1-16周'), findsOneWidget);
+    expect(find.text('博学楼 A302'), findsOneWidget);
   });
 
   test('断网重开课表仍从缓存得到同一有效时间并保留排课字段', () async {

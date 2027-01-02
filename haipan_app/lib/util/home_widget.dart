@@ -98,7 +98,7 @@ class HomeWidgetSync {
             'sm': time?.startMinutes ?? -1,
             'em': time?.endMinutes ?? -1,
             'n': c.kcmc,
-            'r': c.room,
+            'r': c.position,
             'ws': c.weeks.toList()..sort(),
             // 浅色 / 深色玻璃各自取强调色，供 2×2 组件的课程色条使用
             'cl': InkCourseTints.light[colorIndex[c.kcmc] ?? 0].$2.toARGB32(),

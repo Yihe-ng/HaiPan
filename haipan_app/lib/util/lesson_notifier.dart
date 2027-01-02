@@ -383,12 +383,13 @@ class LessonNotifier {
         }
         final start = time.startLabel;
         final room = c.room.trim();
+        final displayRoom = c.position.trim();
         items.add({
           'id': id,
           'title': '上课提醒：${c.kcmc}',
           'body':
               '第${c.startSection}-${c.endSection}节 $start 上课'
-              '${room.isEmpty ? '' : '  $room'}',
+              '${displayRoom.isEmpty ? '' : '  $displayRoom'}',
           'at': fire.millisecondsSinceEpoch,
           'page': 0,
           // 点击通知直达课程详情所需标识

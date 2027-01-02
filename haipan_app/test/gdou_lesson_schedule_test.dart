@@ -105,6 +105,7 @@ void main() {
         CourseEntry(
           kcmc: '错峰合成课',
           room: 'A302',
+          building: '博学楼',
           weekday: next.weekday,
           startSection: 3,
           endSection: 4,
@@ -123,6 +124,7 @@ void main() {
     );
     expect(first['name'], '错峰合成课');
     expect(first['room'], 'A302');
+    expect(first['body'], contains('博学楼 A302'));
     expect(first['startSection'], 3);
     expect(first['weekday'], next.weekday);
 

@@ -36,6 +36,8 @@ void main() {
         courses: [
           CourseEntry(
             kcmc: '错峰合成课',
+            room: 'A302',
+            building: '博学楼',
             weekday: 2,
             startSection: 3,
             endSection: 4,
@@ -50,5 +52,6 @@ void main() {
     expect(course['e'], 4);
     expect(course['sm'], 610);
     expect(course['em'], 700);
+    expect(course['r'], '博学楼 A302');
   });
 }

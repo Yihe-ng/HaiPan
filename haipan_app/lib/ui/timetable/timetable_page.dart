@@ -1119,7 +1119,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     Widget mineCard(CourseEntry c, {bool heart = false, VoidCallback? onTap}) {
       return _CourseCard(
         title: c.kcmc,
-        room: c.room,
+        room: c.position,
         actualTime: offsetTime(c)?.label,
         color: palette[colorMap[c.kcmc] ?? 0],
         heart: heart,
@@ -1424,7 +1424,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                 Text(
                   [
                     if (c.teacher.isNotEmpty) c.teacher,
-                    if (c.room.isNotEmpty) c.room,
+                    if (c.position.isNotEmpty) c.position,
                     if (c.zcd.isNotEmpty) c.zcd,
                   ].join('，'),
                   style: context.tsCaption,
@@ -1798,7 +1798,7 @@ class _CourseLine {
 
   factory _CourseLine.mine(CourseEntry c) => _CourseLine(
     name: c.kcmc,
-    room: c.room,
+    room: c.position,
     start: c.startSection,
     end: c.endSection,
     ta: false,
@@ -1892,7 +1892,7 @@ void showCourseDetail(BuildContext context, CourseEntry course) {
                 '地点',
                 _sheetValueText(
                   context,
-                  course.room.isEmpty ? '—' : course.room,
+                  course.position.isEmpty ? '—' : course.position,
                 ),
               ),
               _courseSheetRow(
