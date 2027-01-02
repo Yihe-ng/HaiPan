@@ -63,18 +63,12 @@ void main() {
     await AccountDataCleaner.clearAcademicCache();
     expect(p.getKeys(), isNot(contains('cache_grade_2025_3')));
     expect(p.getString('cache_timetable_2025_3'), 'timetable');
-    expect(
-      p.getString('cache_section_times_2025_3_huguang'),
-      '1=08:10-08:55',
-    );
+    expect(p.getString('cache_section_times_2025_3_huguang'), '1=08:10-08:55');
 
     await AccountDataCleaner.clearTimetableCache();
     expect(p.getKeys(), isNot(contains('cache_timetable_2025_3')));
     expect(p.getKeys(), isNot(contains('cache_ts_cache_timetable_2025_3')));
-    expect(
-      p.getKeys(),
-      isNot(contains('cache_section_times_2025_3_huguang')),
-    );
+    expect(p.getKeys(), isNot(contains('cache_section_times_2025_3_huguang')));
     expect(
       p.getKeys(),
       isNot(contains('cache_ts_cache_section_times_2025_3_huguang')),

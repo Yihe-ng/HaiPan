@@ -81,9 +81,8 @@ class GdouTimetableAdapter {
 
   /// 与固定拾光 gdou.js 的 parseSectionRange 一致的严格解析。
   static (int, int)? _parseSectionRange(String raw) {
-    final match = RegExp(
-      r'^\s*(?:第)?(\d+)\s*(?:-\s*(\d+))?\s*节?\s*$',
-    ).firstMatch(raw);
+    final match = RegExp(r'^\s*(?:第)?(\d+)\s*(?:-\s*(\d+))?\s*节?\s*$')
+        .firstMatch(raw);
     if (match == null) return null;
     final start = int.tryParse(match[1]!);
     final end = int.tryParse(match[2] ?? match[1]!);
@@ -107,9 +106,8 @@ class GdouTimetableAdapter {
         (match) => '(${match[1]})',
       );
       if (item.isEmpty) continue;
-      final match = RegExp(
-        r'^(\d+)(?:\s*-\s*(\d+))?\s*周?\s*(?:\(([单双])\))?$',
-      ).firstMatch(item);
+      final match = RegExp(r'^(\d+)(?:\s*-\s*(\d+))?\s*周?\s*(?:\(([单双])\))?$')
+          .firstMatch(item);
       if (match == null) return <int>{};
       final start = int.tryParse(match[1]!);
       final end = int.tryParse(match[2] ?? match[1]!);

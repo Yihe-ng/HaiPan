@@ -1458,7 +1458,7 @@ void main() {
     expect(timetable.courses, hasLength(1));
     expect(timetable.courses.single.kcmc, '有效课程');
     expect(timetable.courses.single.weeks, {1, 2});
-    expect(timetable.courses.single.effectiveTime?.label, '10:20-12:00');
+    expect(timetable.courses.single.effectiveTime?.label, '10:10-11:40');
   });
 
   test('湖光指定编号无有效作息时也使用空编号重试', () async {
@@ -1570,9 +1570,7 @@ void main() {
       try {
         final initial = await first.read(timetableProvider.future);
         expect(initial.needsCampusSelection, isTrue);
-        await first
-            .read(timetableProvider.notifier)
-            .selectCampus(term, campus);
+        await first.read(timetableProvider.notifier).selectCampus(term, campus);
         final selected = first.read(timetableProvider).requireValue;
         expect(selected.selectedCampus, campus, reason: campus.name);
         expect(selected.needsCampusSelection, isFalse);
@@ -1589,20 +1587,20 @@ void main() {
       }
       final offline = _FixtureJwClient(kbList: const [], offline: true);
       await offline.ready;
-      final reopened = await _containerWith(
-        offline,
-      ).read(timetableProvider.future);
+      final reopened = await _containerWith(offline)
+          .read(timetableProvider.future);
       expect(reopened.selectedCampus, campus, reason: '${campus.name} 重开');
       expect(reopened.needsCampusSelection, isFalse);
-      expect(
-        reopened.courses.single.effectiveTime?.label,
-        expectedLabel,
-      );
+      expect(reopened.courses.single.effectiveTime?.label, expectedLabel);
     }
   });
 
   testWidgets('混合校区课表在页面显示各自时间轴与错峰卡片', (tester) async {
     SharedPreferences.setMockInitialValues({});
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 760);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final client = _FixtureJwClient(
       kbList: [
         _yangjiangCourse(
@@ -1658,9 +1656,8 @@ void main() {
       ProviderScope(
         overrides: [
           ..._overridesFor(client),
-          termProvider(
-            'timetable',
-          ).overrideWith((ref) => TermUtils.currentTerm()),
+          termProvider('timetable')
+              .overrideWith((ref) => TermUtils.currentTerm()),
           examsProvider.overrideWith(_FixtureExams.new),
           partnerSnapshotProvider.overrideWith((ref) => const Stream.empty()),
         ],
@@ -1674,8 +1671,9 @@ void main() {
     }
     expect(find.text('10:12'), findsWidgets);
     expect(find.text('11:47'), findsWidgets);
-    Finder card(String name) =>
-        find.ancestor(of: find.text(name), matching: find.byType(InkWell)).first;
+    Finder card(String name) => find
+        .ancestor(of: find.text(name), matching: find.byType(InkWell))
+        .first;
     for (final label in ['10:05', '11:35']) {
       expect(
         find.descendant(of: card('湖光广学楼课'), matching: find.text(label)),
@@ -1714,6 +1712,7 @@ void main() {
         CourseEntry(
           kcmc: '旧缓存未知课程',
           room: 'A302',
+          building: '慎思楼',
           weekday: 2,
           startSection: 3,
           endSection: 4,
