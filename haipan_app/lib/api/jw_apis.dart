@@ -90,7 +90,10 @@ class TimetableApi {
         .map((row) => "${row['xqh_id'] ?? ''}".trim())
         .where((id) => id.isNotEmpty)
         .firstOrNull ?? '';
-    if (campus == GdouCampus.yangjiang && campusId.isEmpty) return const {};
+    final cacheKey = 'cache_section_times_${term.xnm}_${term.xqm}_${campus.name}';
+    Future<Map<int, SectionTime>> cached() async =>
+        SectionTimes.decodeOverrides(await LocalCache.read(cacheKey));
+    if (campus == GdouCampus.yangjiang && campusId.isEmpty) return cached();
     try {
       final response = await client.postData(
         '${JwPaths.sectionTimes}?gnmkdm=${JwGnmkdm.timetable}',
@@ -98,12 +101,17 @@ class TimetableApi {
         referer: jwPageReferer(JwPaths.timetablePage, JwGnmkdm.timetable),
         sessionExpiryOn910: false,
       ).timeout(const Duration(seconds: 15));
-      if (response.statusCode != 200) return const {};
-      return parseGdouSectionSchedule(tryDecode(response.data)) ?? const {};
+      if (response.statusCode == 200) {
+        final times = parseGdouSectionSchedule(tryDecode(response.data));
+        if (times != null) {
+          await LocalCache.write(cacheKey, SectionTimes.encodeOverrides(times));
+          return times;
+        }
+      }
     } catch (_) {
-      // 作息接口失败时仍可使用课表。
-      return const {};
+      // 作息接口失败时继续使用最近有效表。
     }
+    return cached();
   }
 
   /// 校历 / 周次：POST /kbcx/xskbcxZccx_cxZcByXnxq.html?gnmkdm=N2154
