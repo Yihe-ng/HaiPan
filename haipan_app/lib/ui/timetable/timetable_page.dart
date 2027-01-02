@@ -146,11 +146,15 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   }
 
   void _offerCampusSelection(Timetable timetable, Term term) {
-    if (_campusPromptTerm == term) return;
+    if (_campusPromptTerm == term ||
+        !TickerMode.of(context) ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
     _campusPromptTerm = term;
     if (!timetable.needsCampusSelection) return;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted || !context.mounted ||
+      if (!mounted ||
           ModalRoute.of(context)?.isCurrent != true ||
           ref.read(termProvider('timetable')) != term ||
           ref.read(timetableProvider).valueOrNull?.needsCampusSelection != true) {

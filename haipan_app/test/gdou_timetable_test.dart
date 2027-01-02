@@ -269,6 +269,14 @@ void main() {
     await tester.tap(find.text('阳江校区'));
     await tester.pumpAndSettle();
     expect(find.text('选择课表校区'), findsNothing);
+    final container = ProviderScope.containerOf(tester.element(find.byType(TimetablePage)));
+    await container.read(timetableProvider.notifier).refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('选择课表校区'), findsNothing);
+    expect(
+      container.read(timetableProvider).requireValue.courses.single.effectiveTime?.label,
+      '10:20-12:00',
+    );
     await tester.tap(find.text('合成课程'));
     await tester.pumpAndSettle();
     expect(find.text('星期二 第3-4节，10:20-12:00'), findsOneWidget);
@@ -457,9 +465,10 @@ void main() {
     }
 
     expect(latest.courses.single.effectiveTime?.label, '10:10-11:40');
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString('cache_timetable_schema'), '3');
-    expect(prefs.getString(cacheKey), contains('specialStartMinutes'));
+    final offline = _FixtureJwClient(kbList: [], offline: true);
+    final reopened = await _containerWith(offline).read(timetableProvider.future);
+    expect(reopened.courses.single.effectiveTime?.label, '10:10-11:40');
+    expect(offline.requests, isEmpty);
   });
 
   test('无节次实践课即使地点为非慎思楼也不触发特例', () async {
