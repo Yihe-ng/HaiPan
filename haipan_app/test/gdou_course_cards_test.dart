@@ -43,12 +43,20 @@ class _BoundaryTimetable extends TimetableNotifier {
     baseTimes: {12: SectionTime(12, 1270, 1320)},
     courses: [
       CourseEntry(
-        kcmc: '首节课', weekday: 1, startSection: 1, endSection: 1,
-        specialStartMinutes: 480, specialEndMinutes: 535,
+        kcmc: '首节课',
+        weekday: 1,
+        startSection: 1,
+        endSection: 1,
+        specialStartMinutes: 480,
+        specialEndMinutes: 535,
       ),
       CourseEntry(
-        kcmc: '末节课', weekday: 3, startSection: 12, endSection: 12,
-        specialStartMinutes: 1270, specialEndMinutes: 1330,
+        kcmc: '末节课',
+        weekday: 3,
+        startSection: 12,
+        endSection: 12,
+        specialStartMinutes: 1270,
+        specialEndMinutes: 1330,
       ),
     ],
   );
@@ -78,16 +86,24 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    Rect rowAround(String text) => tester.getRect(find.ancestor(
-      of: find.text(text),
-      matching: find.byWidgetPredicate((w) => w is SizedBox && w.height == 66),
-    ).first);
-    Rect cardAround(String text) => tester.getRect(find.ancestor(
-      of: find.text(text),
-      matching: find.byType(InkWell),
-    ).first);
+    Rect rowAround(String text) => tester.getRect(
+      find
+          .ancestor(
+            of: find.text(text),
+            matching: find.byWidgetPredicate(
+              (w) => w is SizedBox && w.height == 66,
+            ),
+          )
+          .first,
+    );
+    Rect cardAround(String text) => tester.getRect(
+      find.ancestor(of: find.text(text), matching: find.byType(InkWell)).first,
+    );
     expect(cardAround('首节课').top, greaterThanOrEqualTo(rowAround('08:10').top));
-    expect(cardAround('末节课').bottom, lessThanOrEqualTo(rowAround('22:00').bottom));
+    expect(
+      cardAround('末节课').bottom,
+      lessThanOrEqualTo(rowAround('22:00').bottom),
+    );
 
     await tester.tap(find.text('末节课'));
     await tester.pumpAndSettle();
