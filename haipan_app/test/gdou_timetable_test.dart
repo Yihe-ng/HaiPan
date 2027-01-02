@@ -310,10 +310,10 @@ void main() {
     final byName = {for (final c in timetable.courses) c.kcmc: c};
 
     expect(byName.keys, hasLength(4));
-    expect(byName['慎思楼课程']!.effectiveTime!.label, '10:15-11:50');
-    expect(byName['空地点课程']!.effectiveTime!.label, '10:15-11:50');
-    expect(byName['一二节课程']!.effectiveTime!.label, '08:10-09:45');
-    expect(byName['七八节课程']!.effectiveTime!.label, '16:30-18:05');
+    expect(byName['慎思楼课程']!.effectiveTime!.label, '10:20-12:00');
+    expect(byName['空地点课程']!.effectiveTime!.label, '10:20-12:00');
+    expect(byName['一二节课程']!.effectiveTime!.label, '08:10-09:50');
+    expect(byName['七八节课程']!.effectiveTime!.label, '16:20-17:55');
   });
 
   test('旧缓存可立即打开，并在后台刷新后补齐阳江有效时间', () async {
