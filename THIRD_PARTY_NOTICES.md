@@ -2,7 +2,11 @@
 
 ## ShiGuang GDOU adapter
 
-The GDOU campus/schedule rules in `haipan_app/lib/gdou/` are an independent Dart/Kotlin implementation based on the GDOU adapter in [shiguang_warehouse](https://github.com/Yihe-ng/shiguang_warehouse/tree/3b83063e9449e7a98f59ce55d44c694afcc4a048/resources/GDOU/gdou.js) at commit `3b83063e9449e7a98f59ce55d44c694afcc4a048` (PR #1008). The upstream adapter and repository are licensed under the MIT License:
+The campus identification and timetable rules in `haipan_app/lib/gdou/` are based on ShiGuang's [GDOU adapter](https://github.com/ShiGuangSchedule/shiguang_warehouse/blob/9bc2ba1075ff6586b7e3925fe5fd750873849692/resources/GDOU/gdou.js).
+
+The adapter credits [Mccurtain](https://github.com/Mccurtain) and [Yihe-ng](https://github.com/Yihe-ng) as authors. It also acknowledges [mei-iem](https://github.com/mei-iem) for supporting the adaptation and Yihe-ng for the Yangjiang campus implementation.
+
+The original adapter is distributed under the [MIT License](https://github.com/ShiGuangSchedule/shiguang_warehouse/blob/9bc2ba1075ff6586b7e3925fe5fd750873849692/LICENSE).
 
 ```text
 MIT License
