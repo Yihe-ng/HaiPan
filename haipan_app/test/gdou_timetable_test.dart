@@ -171,18 +171,26 @@ void main() {
       final client = _FixtureJwClient(
         kbList: (raw['kbList'] as List).cast<Map<String, dynamic>>(),
         sectionRowsById: {
-          for (final entry in (raw['sectionRowsById'] as Map<String, dynamic>).entries)
+          for (final entry
+              in (raw['sectionRowsById'] as Map<String, dynamic>).entries)
             entry.key: (entry.value as List).cast<Map<String, dynamic>>(),
         },
       );
-      final timetable = await _containerWith(client).read(timetableProvider.future);
+      final timetable = await _containerWith(client)
+          .read(timetableProvider.future);
       final actual = [
         for (final course in timetable.courses)
           for (final week in course.weeks)
             [
-              course.kcmc, week, course.weekday, course.startSection,
-              course.endSection, course.position, course.campus?.name,
-              course.effectiveTime?.startLabel, course.effectiveTime?.endLabel,
+              course.kcmc,
+              week,
+              course.weekday,
+              course.startSection,
+              course.endSection,
+              course.position,
+              course.campus?.name,
+              course.effectiveTime?.startLabel,
+              course.effectiveTime?.endLabel,
             ],
       ];
       expect(actual, unorderedEquals(raw['expected'] as List));
@@ -222,7 +230,13 @@ void main() {
 
     Future<String?> refreshTime() async {
       await container.read(timetableProvider.notifier).refresh();
-      return container.read(timetableProvider).requireValue.courses.single.effectiveTime?.label;
+      return container
+          .read(timetableProvider)
+          .requireValue
+          .courses
+          .single
+          .effectiveTime
+          ?.label;
     }
 
     client.sectionRows = [];
@@ -257,8 +271,18 @@ void main() {
     final client = _FixtureJwClient(
       kbList: [
         _yangjiangCourse(kcmc: '阳江普通', jcs: '1', lh: '慎思楼'),
-        _yangjiangCourse(kcmc: '湖光甲', jcs: '1', xqmc: '湖光', xqhId: 'fixture-huguang'),
-        _yangjiangCourse(kcmc: '湖光乙', jcs: '1', xqmc: '湖光', xqhId: 'fixture-huguang'),
+        _yangjiangCourse(
+          kcmc: '湖光甲',
+          jcs: '1',
+          xqmc: '湖光',
+          xqhId: 'fixture-huguang',
+        ),
+        _yangjiangCourse(
+          kcmc: '湖光乙',
+          jcs: '1',
+          xqmc: '湖光',
+          xqhId: 'fixture-huguang',
+        ),
         _yangjiangCourse(kcmc: '未知', jcs: '1', xqhId: ''),
       ],
       sectionRowsById: {
@@ -272,7 +296,8 @@ void main() {
     final timetable = await container.read(timetableProvider.future);
     expect(timetable.timeForSection(1)?.startLabel, '08:20');
     final times = {
-      for (final course in timetable.courses) course.kcmc: course.effectiveTime?.label,
+      for (final course in timetable.courses)
+        course.kcmc: course.effectiveTime?.label,
     };
     expect(times, {
       '阳江普通': '08:10-08:55',
@@ -299,7 +324,10 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: MaterialApp(theme: AppTheme.light, home: const SectionTimesPage()),
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const SectionTimesPage(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -325,7 +353,8 @@ void main() {
       ProviderScope(
         overrides: [
           ..._overridesFor(client),
-          termProvider('timetable').overrideWith((ref) => const Term('2024', '12')),
+          termProvider('timetable')
+              .overrideWith((ref) => const Term('2024', '12')),
           partnerSnapshotProvider.overrideWith((ref) => const Stream.empty()),
           examsProvider.overrideWith(_FixtureExams.new),
         ],
@@ -340,12 +369,20 @@ void main() {
     await tester.tap(find.text('阳江校区'));
     await tester.pumpAndSettle();
     expect(find.text('选择课表校区'), findsNothing);
-    final container = ProviderScope.containerOf(tester.element(find.byType(TimetablePage)));
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(TimetablePage)),
+    );
     await container.read(timetableProvider.notifier).refresh();
     await tester.pumpAndSettle();
     expect(find.text('选择课表校区'), findsNothing);
     expect(
-      container.read(timetableProvider).requireValue.courses.single.effectiveTime?.label,
+      container
+          .read(timetableProvider)
+          .requireValue
+          .courses
+          .single
+          .effectiveTime
+          ?.label,
       '10:20-12:00',
     );
     await tester.tap(find.text('合成课程'));
@@ -537,7 +574,8 @@ void main() {
 
     expect(latest.courses.single.effectiveTime?.label, '10:10-11:40');
     final offline = _FixtureJwClient(kbList: [], offline: true);
-    final reopened = await _containerWith(offline).read(timetableProvider.future);
+    final reopened = await _containerWith(offline)
+        .read(timetableProvider.future);
     expect(reopened.courses.single.effectiveTime?.label, '10:10-11:40');
     expect(offline.requests, isEmpty);
   });

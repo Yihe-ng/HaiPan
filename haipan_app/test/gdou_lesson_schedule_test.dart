@@ -1,14 +1,80 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jw_app/models/models.dart';
+import 'package:jw_app/providers/data_providers.dart';
+import 'package:jw_app/theme/app_theme.dart';
+import 'package:jw_app/ui/timetable/timetable_page.dart';
+import 'package:jw_app/util/notify_target.dart';
 import 'package:jw_app/util/lesson_notifier.dart';
 import 'package:jw_app/util/section_times.dart';
 import 'package:jw_app/util/term_utils.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+class _TwoRooms extends TimetableNotifier {
+  @override
+  Future<Timetable> build() async => const Timetable(
+    student: StudentInfo(),
+    sjk: [],
+    courses: [
+      CourseEntry(
+        kcmc: '同名课',
+        room: 'A301',
+        weekday: 2,
+        startSection: 3,
+        endSection: 4,
+      ),
+      CourseEntry(
+        kcmc: '同名课',
+        room: 'A302',
+        weekday: 2,
+        startSection: 3,
+        endSection: 4,
+        specialStartMinutes: 610,
+        specialEndMinutes: 700,
+      ),
+    ],
+  );
+}
+
+class _NoExams extends ExamsNotifier {
+  @override
+  Future<List<Exam>> build() async => [];
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('通知点击在同名同节次课程中定位通知携带的教室', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          termProvider('timetable')
+              .overrideWith((ref) => const Term('2024', '12')),
+          timetableProvider.overrideWith(_TwoRooms.new),
+          examsProvider.overrideWith(_NoExams.new),
+          partnerSnapshotProvider.overrideWith((ref) => const Stream.empty()),
+          notifyTargetProvider.overrideWith(
+            (ref) => const NotifyTarget(
+              id: 7,
+              kind: 'lesson',
+              name: '同名课',
+              room: 'A302',
+              weekday: 2,
+              startSection: 3,
+              week: 1,
+            ),
+          ),
+        ],
+        child: MaterialApp(theme: AppTheme.light, home: const TimetablePage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('星期二 第3-4节，10:10-11:40'), findsOneWidget);
+  });
 
   test('错峰课在实际开始前十分钟排程，点击保留原排课字段', () async {
     SharedPreferences.setMockInitialValues({});

@@ -336,14 +336,20 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     if (target.id == _handledNotifyId) return;
     _handledNotifyId = target.id;
     CourseEntry? found;
+    var bestMatch = -1;
     for (final c in t.courses) {
       if (target.name.isNotEmpty && c.kcmc != target.name) continue;
       if (target.weekday > 0 && c.weekday != target.weekday) continue;
       if (target.startSection > 0 && c.startSection != target.startSection) {
         continue;
       }
+      final matchesWeek = target.week <= 0 || c.weeks.isEmpty ||
+          c.weeks.contains(target.week);
+      final matchesRoom = target.room.isEmpty || target.room.trim() == c.room.trim();
+      final score = (matchesWeek ? 2 : 0) + (matchesRoom ? 1 : 0);
+      if (score <= bestMatch) continue;
+      bestMatch = score;
       found = c;
-      break;
     }
     AppLog.d(
       '提醒诊断',
