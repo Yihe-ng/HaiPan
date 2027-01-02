@@ -132,11 +132,12 @@ class TimetableNotifier extends AsyncNotifier<Timetable> {
       return DemoData.timetable();
     }
     final term = ref.watch(termProvider('timetable'));
-    // 订阅自定义课程：增删后自动重建，无需重新拉教务
-    final custom = await ref.watch(customCoursesProvider.future);
+    ref.onDispose(() => _generation++);
     final key = keyOf(term);
     _key = key;
-    _generation++;
+    final generation = ++_generation;
+    // 订阅自定义课程：增删后自动重建，无需重新拉教务
+    final custom = await ref.watch(customCoursesProvider.future);
     final cached = await LocalCache.read(key);
     if (cached != null) {
       try {
@@ -145,7 +146,9 @@ class TimetableNotifier extends AsyncNotifier<Timetable> {
         );
         AppLog.d('缓存', '课表 ${term.shortLabel} 缓存秒开 ${t.courses.length} 门');
         // 老版本缓存缺课程代码/学分/课程类别，直接后台重拉一次
-        if (await LocalCache.read('${key}_schema') == _schemaVersion) {
+        final schema = await LocalCache.read('${key}_schema');
+        if (_generation != generation) return _merge(t, custom);
+        if (schema == _schemaVersion) {
           unawaited(_refreshIfStale(term, key));
         } else {
           unawaited(_silentRefresh(term, key));
@@ -155,10 +158,14 @@ class TimetableNotifier extends AsyncNotifier<Timetable> {
         // 缓存损坏则走在线
       }
     }
-    return _merge(await _fetch(term, key), custom);
+    return _merge(await _fetch(term, key, generation: generation), custom);
   }
 
-  Future<Timetable> _fetch(Term term, String key, {int? generation}) async {
+  Future<Timetable> _fetch(
+    Term term,
+    String key, {
+    required int generation,
+  }) async {
     final sw = Stopwatch()..start();
     final Timetable t;
     try {
@@ -175,11 +182,13 @@ class TimetableNotifier extends AsyncNotifier<Timetable> {
       );
       rethrow;
     }
-    if (generation != null && (_key != key || _generation != generation)) {
+    if (_key != key || _generation != generation) {
       return t;
     }
     await LocalCache.write(key, jsonEncode(t.toJson()));
+    if (_generation != generation) return t;
     await LocalCache.write('${key}_schema', _schemaVersion);
+    if (_generation != generation) return t;
     AppLog.feature(
       '课表加载',
       ok: true,
@@ -1099,7 +1108,9 @@ int _widgetExamRetryLeft = 2;
 
 final homeWidgetSyncProvider = Provider<void>((ref) {
   ref.watch(settingsProvider.select((s) => s.manualSectionTimes));
-  final timetable = ref.watch(timetableProvider).valueOrNull;
+  // 历史学期的课表不能和本周日期一起写进桌面快照。
+  final current = ref.watch(termProvider('timetable')) == TermUtils.currentTerm();
+  final timetable = current ? ref.watch(timetableProvider).asData?.value : null;
   final examsState = ref.watch(examsProvider);
   final exams = examsState.valueOrNull;
   if (exams != null) {

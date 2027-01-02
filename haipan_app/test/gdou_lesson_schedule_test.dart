@@ -136,9 +136,9 @@ void main() {
       (replaced.first as Map)['at'],
       DateTime(next.year, next.month, next.day, 10, 10).millisecondsSinceEpoch,
     );
-    await LessonNotifier.scheduleLessons(timetable(620, '慎思楼'));
+    await LessonNotifier.scheduleLessons(timetable(620, '教学楼'));
     final moved = (sent.last.arguments as Map)['items'] as List;
-    expect((moved.first as Map)['body'], contains('慎思楼 A302'));
+    expect((moved.first as Map)['body'], contains('教学楼 A302'));
 
     // 11、12 节默认留空，仍应按已知的第 10 节开始时间提醒。
     await LessonNotifier.scheduleLessons(

@@ -45,40 +45,20 @@ class GdouTimetableAdapter {
     return selected;
   }
 
-  static CourseEntry parseKb(
-    Map<String, dynamic> json, {
-    GdouCampus? fallback,
-  }) {
-    final initial = CourseEntry.fromKb(json);
-    final base = initial.copyWith(
-      kcmc: _normalizeCourseName(initial.kcmc),
+  static CourseEntry parseKb(Map<String, dynamic> json) {
+    final course = CourseEntry.fromKb(
+      json,
+      sections: _parseSectionRange(json['jcs']?.toString() ?? '') ?? (0, 0),
       weeks: _parseWeeks(json['zcd']?.toString() ?? ''),
     );
-    final range = _parseSectionRange(json['jcs']?.toString() ?? '');
-    if (range == null) {
-      return base.copyWith(startSection: 0, endSection: 0);
+    if (!isValid(course)) {
+      return course.copyWith(startSection: 0, endSection: 0);
     }
-    final scheduled = base.copyWith(
-      startSection: range.$1,
-      endSection: range.$2,
-    );
-    if (!isValid(scheduled)) {
-      return base.copyWith(startSection: 0, endSection: 0);
-    }
-    final campus = GdouCampusRules.detectFromKb(json) ?? fallback;
     final building = '${json['lh'] ?? ''}'.trim();
-    return applyCampus(scheduled.copyWith(building: building), campus);
-  }
-
-  /// 与固定拾光 gdou.js 的 normalizeCourseName 一致：前导括号标签后置。
-  static String _normalizeCourseName(String rawName) {
-    final name = rawName.trim();
-    if (name.isEmpty) return name;
-    final match = RegExp(r'^[（(]([^（）()]+)[）)]\s*').firstMatch(name);
-    if (match == null) return name;
-    final rest = name.substring(match.end);
-    if (rest.isEmpty) return name;
-    return '$rest(${match[1]})';
+    return applyCampus(
+      course.copyWith(building: building),
+      GdouCampusRules.detectFromKb(json),
+    );
   }
 
   /// 与固定拾光 gdou.js 的 parseSectionRange 一致的严格解析。
@@ -116,6 +96,8 @@ class GdouTimetableAdapter {
       if (start == null || end == null || start < 1 || end < start) {
         return <int>{};
       }
+      // 一个学期不超过一个自然年，避免异常范围阻塞主线程。
+      if (end > 53) return <int>{};
       for (var week = start; week <= end; week++) {
         if (match[3] == '单' && week.isEven) continue;
         if (match[3] == '双' && week.isOdd) continue;

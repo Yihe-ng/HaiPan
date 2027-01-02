@@ -56,7 +56,10 @@ String? _sectionEndTime(int section) {
 
 /// 课程起止时间文本，如 "08:10-09:45"（按所在大节区间）
 String _courseTime(CourseEntry c) {
-  return c.effectiveTime?.label ?? '';
+  final range = c.effectiveTime;
+  if (range != null) return range.label;
+  final known = c.effectiveStartMinutes ?? c.effectiveEndMinutes;
+  return known == null ? '' : formatMinutes(known);
 }
 
 class TimetablePage extends ConsumerStatefulWidget {
@@ -160,20 +163,15 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
           ref.read(timetableProvider).valueOrNull?.needsCampusSelection != true) {
         return;
       }
-      const campuses = {
-        GdouCampus.huguang: '湖光校区',
-        GdouCampus.haibin: '海滨校区',
-        GdouCampus.yangjiang: '阳江校区',
-      };
       final campus = await showDialog<GdouCampus>(
         context: context,
         builder: (dialogContext) => SimpleDialog(
           title: const Text('选择课表校区'),
           children: [
-            for (final entry in campuses.entries)
+            for (final campus in GdouCampus.values)
               SimpleDialogOption(
-                onPressed: () => Navigator.pop(dialogContext, entry.key),
-                child: Text(entry.value),
+                onPressed: () => Navigator.pop(dialogContext, campus),
+                child: Text(GdouCampusRules.label(campus)),
               ),
             SimpleDialogOption(
               onPressed: () => Navigator.pop(dialogContext),

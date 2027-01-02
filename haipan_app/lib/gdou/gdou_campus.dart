@@ -111,6 +111,8 @@ class GdouCampusRules {
     return null;
   }
 
+  static String label(GdouCampus campus) => _configFor(campus)!.label;
+
   static bool useBuilding(GdouCampus? campus) =>
       _configFor(campus)?.useBuilding ?? false;
 

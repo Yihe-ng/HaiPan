@@ -45,6 +45,7 @@ Map<int, SectionTime>? parseGdouSectionSchedule(Object? data) {
     }
     final start = _minutes(rawStart);
     var end = _minutes(rawEnd);
+    // 正方第 4 节有时返回 11:05–11:55，仅修正这组已知误差。
     if (section == 4 && start == 665 && end == 715) end = 710;
     if (start == null || end == null || end <= start) return null;
     times[section] = SectionTime(section, start, end);

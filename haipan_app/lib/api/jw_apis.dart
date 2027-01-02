@@ -51,9 +51,15 @@ class TimetableApi {
     }
     final rawCourses = data['kbList'] as List? ?? const [];
     final parsed = GdouTimetableAdapter.parseKbList(rawCourses);
+    if (includeSectionTimes &&
+        rawCourses.isNotEmpty &&
+        parsed.isEmpty &&
+        (data['sjkList'] as List? ?? const []).isEmpty) {
+      throw const FormatException('教务课表中没有可解析的排课记录');
+    }
     final campuses = [for (final row in parsed) ?row.course.campus];
     final detected = GdouTimetableAdapter.mostFrequent(campuses);
-    final hasScheduled = parsed.any((row) => row.course.isScheduled);
+    final hasScheduled = parsed.isNotEmpty;
     final manual = detected == null && hasScheduled ? selectedCampus : null;
     final campus = detected ?? manual;
     final schedules = includeSectionTimes
@@ -79,8 +85,8 @@ class TimetableApi {
           )
         : <GdouCampus, Map<int, SectionTime>>{};
     final kbList = parsed.map((row) {
-      final course = row.course.campus == null && row.course.isScheduled
-          ? GdouTimetableAdapter.parseKb(row.raw, fallback: campus)
+      final course = row.course.campus == null
+          ? GdouTimetableAdapter.applyCampus(row.course, campus)
           : row.course;
       final times = schedules[course.campus];
       return course.copyWith(

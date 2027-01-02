@@ -159,20 +159,24 @@ class CourseEntry {
     return '$building $room';
   }
 
-  /// 每门课的有效起止时间；无固定节次或尚未配置作息时为 null。
+  // 第 11、12 节可能还没有作息，已有的起点仍可用于上课提醒。
+  int? get effectiveStartMinutes => !isScheduled
+      ? null
+      : specialStartMinutes ??
+            SectionTimes.manual[startSection]?.startMinutes ??
+            baseStartMinutes ??
+            SectionTimes.startMinutesOf(startSection);
+
+  int? get effectiveEndMinutes => !isScheduled
+      ? null
+      : specialEndMinutes ??
+            SectionTimes.manual[endSection]?.endMinutes ??
+            baseEndMinutes ??
+            SectionTimes.endMinutesOf(endSection);
+
   CourseTimeRange? get effectiveTime {
-    if (!isScheduled) return null;
-    if (specialStartMinutes != null && specialEndMinutes != null) {
-      return CourseTimeRange(specialStartMinutes!, specialEndMinutes!);
-    }
-    final start =
-        SectionTimes.manual[startSection]?.startMinutes ??
-        baseStartMinutes ??
-        SectionTimes.startMinutesOf(startSection);
-    final end =
-        SectionTimes.manual[endSection]?.endMinutes ??
-        baseEndMinutes ??
-        SectionTimes.endMinutesOf(endSection);
+    final start = effectiveStartMinutes;
+    final end = effectiveEndMinutes;
     if (start == null || end == null || start < 0 || end <= start) return null;
     return CourseTimeRange(start, end);
   }
@@ -219,9 +223,12 @@ class CourseEntry {
     baseEndMinutes: baseEndMinutes ?? this.baseEndMinutes,
   );
 
-  factory CourseEntry.fromKb(Map<String, dynamic> json) {
-    final jcs = _s(json['jcs']);
-    final (start, end) = TermUtils.parseSections(jcs.isEmpty ? '1' : jcs);
+  factory CourseEntry.fromKb(
+    Map<String, dynamic> json, {
+    required (int, int) sections,
+    required Set<int> weeks,
+  }) {
+    final (start, end) = sections;
     return CourseEntry(
       kcmc: _s(json['kcmc']),
       // 课表行自带课程代码/学分/课程类别，可据此补全通识拓展统计
@@ -235,7 +242,7 @@ class CourseEntry {
       startSection: start,
       endSection: end,
       zcd: _s(json['zcd']),
-      weeks: TermUtils.parseWeeks(_s(json['zcd'])),
+      weeks: weeks,
     );
   }
 

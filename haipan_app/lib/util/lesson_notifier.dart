@@ -334,7 +334,8 @@ class LessonNotifier {
           c.endSection,
           Object.hashAllUnordered(c.weeks),
           c.room,
-          c.effectiveTime?.startMinutes,
+          c.position,
+          c.effectiveStartMinutes,
         ),
       ),
     );
@@ -363,9 +364,8 @@ class LessonNotifier {
       for (final c in t.courses) {
         if (!c.isScheduled || c.weekday != date.weekday) continue;
         if (c.weeks.isNotEmpty && !c.weeks.contains(week)) continue;
-        final time = c.effectiveTime;
-        if (time == null) continue;
-        final minutes = time.startMinutes;
+        final minutes = c.effectiveStartMinutes;
+        if (minutes == null) continue;
         final fire = DateTime(
           date.year,
           date.month,
@@ -374,14 +374,14 @@ class LessonNotifier {
           minutes % 60,
         ).subtract(Duration(minutes: remindMinutes));
         if (!fire.isAfter(now)) continue;
-        if (!seen.add((date, c.startSection, c.kcmc, c.room, minutes))) {
+        if (!seen.add((date, c.startSection, c.kcmc, c.position, minutes))) {
           continue;
         }
         if (id > _maxLessons) {
           full = true;
           break;
         }
-        final start = time.startLabel;
+        final start = _hhmm(minutes ~/ 60, minutes % 60);
         final room = c.room.trim();
         final displayRoom = c.position.trim();
         items.add({
