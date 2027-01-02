@@ -327,7 +327,7 @@ class LessonNotifier {
 
   /// 排未来 [_scheduleDays] 天的上课提醒（每天每门课一条，原生侧持久化并支持开机重建）
   static Future<void> scheduleLessons(Timetable t) async {
-    if (!kIsWeb && !Platform.isAndroid) return;
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     if (!_sessionActive) return;
     _lastTimetable = t;
     final now = DateTime.now();
