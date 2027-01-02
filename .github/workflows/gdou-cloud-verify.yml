@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  TARGET_SHA: 71f50845c9c6a3491918a6f61750883ab08a1e8a
+  TARGET_SHA: 87241aa003742b38eaa92e8d8bbb8cdda75f790d
   UPSTREAM_BASE_SHA: e3476a5eb32fa6ca1eb02eb376ccbbf88326fdf4
   EXPECTED_FLUTTER: "3.47.2"
   EXPECTED_DART: "3.13.2"
@@ -27,7 +27,7 @@ env:
   NATIVE_TESTS: "false"
   # 基线已知 28 个文件未格式化；聚焦循环可仅记录不阻断，最终候选恢复 true。
   ENFORCE_FORMAT: "false"
-  FORMAT_SHOW_FILES: ""
+  FORMAT_SHOW_FILES: "test/gdou_*_test.dart test/fixtures/gdou_fixtures.dart lib/gdou/*.dart lib/util/lesson_notifier.dart"
 
 jobs:
   verify:
