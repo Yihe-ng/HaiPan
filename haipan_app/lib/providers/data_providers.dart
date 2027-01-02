@@ -143,7 +143,7 @@ class TimetableNotifier extends AsyncNotifier<Timetable> {
         );
         AppLog.d('缓存', '课表 ${term.shortLabel} 缓存秒开 ${t.courses.length} 门');
         // 老版本缓存缺课程代码/学分/课程类别，直接后台重拉一次
-        if (await LocalCache.read('_schema') == _schemaVersion) {
+        if (await LocalCache.read('${key}_schema') == _schemaVersion) {
           unawaited(_refreshIfStale(term, key));
         } else {
           unawaited(_silentRefresh(term, key));
@@ -172,7 +172,7 @@ class TimetableNotifier extends AsyncNotifier<Timetable> {
       rethrow;
     }
     await LocalCache.write(key, jsonEncode(t.toJson()));
-    await LocalCache.write('_schema', _schemaVersion);
+    await LocalCache.write('${key}_schema', _schemaVersion);
     AppLog.feature(
       '课表加载',
       ok: true,
