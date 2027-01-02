@@ -210,6 +210,21 @@ void main() {
     expect(timetable.courses.single.effectiveTime?.label, '08:20-09:05');
   });
 
+  test('动态作息跳过缺少时刻的占位行，保留已连续的有效节次', () async {
+    SharedPreferences.setMockInitialValues({});
+    final client = _FixtureJwClient(
+      kbList: [_yangjiangCourse(xqmc: '湖光校区', xqhId: '', jcs: '1')],
+      sectionRows: [
+        {'jcmc': '1', 'qssj': '08:20', 'jssj': '09:05'},
+        {'jcmc': '2', 'qssj': '09:10', 'jssj': '09:55'},
+        {'jcmc': '3', 'qssj': '', 'jssj': ''},
+      ],
+    );
+    final container = _containerWith(client);
+    final timetable = await container.read(timetableProvider.future);
+    expect(timetable.courses.single.effectiveTime?.label, '08:20-09:05');
+  });
+
   test('教务作息故障时保留同校区的有效缓存，切换校区则使用对应预设', () async {
     SharedPreferences.setMockInitialValues({});
     final client = _FixtureJwClient(
@@ -1279,5 +1294,86 @@ void main() {
     expect(find.text('10:15'), findsWidgets);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('settings_section_times_manual'), '');
+  });
+
+  testWidgets('旧缓存后台刷新为待选校区后仍弹出选择并应用所选作息', (tester) async {
+    final term = TermUtils.currentTerm();
+    final cacheKey = TimetableNotifier.keyOf(term);
+    final legacyJson = jsonEncode({
+      'courses': [
+        {
+          'kcmc': '旧缓存未知课程',
+          'teacher': '合成教师',
+          'room': 'A302',
+          'weekday': 2,
+          'startSection': 3,
+          'endSection': 4,
+          'zcd': '1-16周',
+          'weeks': [for (var w = 1; w <= 16; w++) w],
+        },
+      ],
+      'sjk': <dynamic>[],
+      'student': <String, dynamic>{},
+    });
+    SharedPreferences.setMockInitialValues({
+      cacheKey: legacyJson,
+      '${cacheKey}_schema': '3',
+      'cache_ts_$cacheKey': DateTime.now().millisecondsSinceEpoch,
+    });
+    final gate = Completer<void>();
+    final client = _FixtureJwClient(
+      kbList: [
+        _yangjiangCourse(
+          kcmc: '旧缓存未知课程',
+          xqmc: '',
+          xqh1: '',
+          xqhId: '',
+          lh: '慎思楼',
+          cdmc: 'A302',
+        ),
+      ],
+    );
+    client.gate = gate;
+    await client.ready;
+    addTearDown(() {
+      if (!gate.isCompleted) gate.complete();
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ..._overridesFor(client),
+          termProvider('timetable').overrideWith((ref) => term),
+          examsProvider.overrideWith(_FixtureExams.new),
+          partnerSnapshotProvider.overrideWith((ref) => const Stream.empty()),
+        ],
+        child: MaterialApp(theme: AppTheme.light, home: const TimetablePage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('旧缓存未知课程'), findsOneWidget);
+    expect(find.text('选择课表校区'), findsNothing);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+
+    expect(find.text('选择课表校区'), findsOneWidget);
+    await tester.tap(find.text('阳江校区'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('选择课表校区'), findsNothing);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(TimetablePage)),
+    );
+    expect(
+      container
+          .read(timetableProvider)
+          .requireValue
+          .courses
+          .single
+          .effectiveTime
+          ?.label,
+      '10:20-12:00',
+    );
   });
 }
