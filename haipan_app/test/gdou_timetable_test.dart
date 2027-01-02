@@ -149,6 +149,34 @@ void main() {
     SectionTimes.reset();
   });
 
+  // 预期来自独立运行的拾光 3b83063，输入均为合成课表。
+  final crosscheck = jsonDecode(
+    File('test/fixtures/gdou_reference_courses.json').readAsStringSync(),
+  ) as List;
+  for (final raw in crosscheck.cast<Map<String, dynamic>>()) {
+    test('拾光交叉验证 · ${raw['name']}', () async {
+      SharedPreferences.setMockInitialValues({});
+      final client = _FixtureJwClient(
+        kbList: (raw['kbList'] as List).cast<Map<String, dynamic>>(),
+        sectionRowsById: {
+          for (final entry in (raw['sectionRowsById'] as Map<String, dynamic>).entries)
+            entry.key: (entry.value as List).cast<Map<String, dynamic>>(),
+        },
+      );
+      final timetable = await _containerWith(client).read(timetableProvider.future);
+      final actual = [
+        for (final course in timetable.courses)
+          for (final week in course.weeks)
+            [
+              course.kcmc, week, course.weekday, course.startSection,
+              course.endSection, course.position, course.campus?.name,
+              course.effectiveTime?.startLabel, course.effectiveTime?.endLabel,
+            ],
+      ];
+      expect(actual, unorderedEquals(raw['expected'] as List));
+    });
+  }
+
   test('湖光普通课程从教务作息读取实际时间', () async {
     SharedPreferences.setMockInitialValues({});
     final client = _FixtureJwClient(
