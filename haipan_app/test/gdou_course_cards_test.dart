@@ -62,7 +62,9 @@ void main() {
         find.ancestor(of: title, matching: find.byType(InkWell)).first;
     final regularRect = tester.getRect(card(regular));
     final specialRect = tester.getRect(card(special));
-    expect(find.text('10:10-11:40'), findsOneWidget);
+    for (final label in ['10:10', '11:40']) {
+      expect(find.descendant(of: card(special), matching: find.text(label)), findsOneWidget);
+    }
     expect(find.text('10:15-11:50'), findsNothing);
     expect(specialRect.top, lessThan(regularRect.top));
     expect(

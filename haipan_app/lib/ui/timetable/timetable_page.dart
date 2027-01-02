@@ -1565,10 +1565,21 @@ class _CourseCard extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, box) {
             // 带爱心时顶部多一行，单节卡片收紧为一行课名
-            final tight = box.maxHeight < (heart ? 80 : 54);
+            final narrow = box.maxWidth < 48;
+            final tight = box.maxHeight < (heart || narrow ? 80 : 54);
             final compactTime = actualTime != null && box.maxHeight < 90;
+            final timeStyle = InkTextStyles.micro.copyWith(
+              fontSize: 9,
+              height: 1,
+              color: fg,
+            );
             return Padding(
-              padding: EdgeInsets.fromLTRB(6, tight ? 2 : 5, 5, tight ? 2 : 5),
+              padding: EdgeInsets.fromLTRB(
+                narrow ? 3 : 6,
+                tight ? 2 : 5,
+                narrow ? 3 : 5,
+                tight ? 2 : 5,
+              ),
               child: Stack(
                 children: [
                   Column(
@@ -1580,15 +1591,23 @@ class _CourseCard extends StatelessWidget {
                       if (actualTime != null)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 2),
-                          child: Text(
-                            actualTime!,
-                            maxLines: 2,
-                            style: InkTextStyles.micro.copyWith(
-                              fontSize: 9,
-                              height: 1,
-                              color: fg,
-                            ),
-                          ),
+                          child: narrow
+                              ? Semantics(
+                                  label: actualTime,
+                                  excludeSemantics: true,
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      for (final label in actualTime!.split('-'))
+                                        FittedBox(
+                                          alignment: Alignment.centerLeft,
+                                          fit: BoxFit.scaleDown,
+                                          child: Text(label, style: timeStyle, maxLines: 1),
+                                        ),
+                                    ],
+                                  ),
+                                )
+                              : Text(actualTime!, maxLines: 2, style: timeStyle),
                         ),
                       // 爱心单独放顶部，不占课名排版宽度
                       if (heart && !compactTime)
@@ -1603,16 +1622,18 @@ class _CourseCard extends StatelessWidget {
                             ),
                           ),
                         ),
-                      Text(
-                        title,
-                        maxLines: tight || compactTime ? 1 : 4,
-                        overflow: TextOverflow.ellipsis,
-                        style: InkTextStyles.micro.copyWith(
-                          fontSize: tight ? 10.5 : 11.5,
-                          height: 1.18,
-                          letterSpacing: -0.1,
-                          fontWeight: FontWeight.w600,
-                          color: fg,
+                      Flexible(
+                        child: Text(
+                          title,
+                          maxLines: tight || compactTime ? 1 : 4,
+                          overflow: TextOverflow.ellipsis,
+                          style: InkTextStyles.micro.copyWith(
+                            fontSize: tight ? 10.5 : 11.5,
+                            height: 1.18,
+                            letterSpacing: -0.1,
+                            fontWeight: FontWeight.w600,
+                            color: fg,
+                          ),
                         ),
                       ),
                       if (!tight && !compactTime && room.isNotEmpty)
@@ -1631,6 +1652,12 @@ class _CourseCard extends StatelessWidget {
                         ),
                     ],
                   ),
+                  if (heart && compactTime)
+                    const Positioned(
+                      right: 0,
+                      bottom: 0,
+                      child: Icon(Icons.favorite_rounded, size: 9, color: _taPink),
+                    ),
                   if (badge != null)
                     Positioned(
                       right: 0,
